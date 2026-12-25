@@ -25,7 +25,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Retrieval & embedding dependencies (deferred to Phase 2; install CPU PyTorch first)
+# Chunking dependencies (Phase 2 — CPU-only; install torch CPU wheel FIRST)
+chunking = [
+    "sentence-transformers>=3.0,<6",
+]
+
+# Retrieval dependencies (deferred to Phase 3; CPU-only)
 retrieval = [
     "sentence-transformers>=3.0,<6",
     "faiss-cpu>=1.8,<2",

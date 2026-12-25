@@ -1,0 +1,39 @@
+# BenchQA Phase 2 — Chunking Engine Configuration
+# Tune parameters strictly on `dev` papers (36 papers).
+# Do NOT tune chunking thresholds on the 144 frozen `eval` papers.
+
+chunking_version: "1.0.0"
+
+tokenizer:
+  model: sentence-transformers/all-MiniLM-L6-v2
+  revision: "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+
+budgets:
+  target_tokens: 256
+  overlap_tokens: 32
+  max_tokens: 384
+  min_tokens: 32
+
+section_aware:
+  # Default keeps short sections coherent inside their own boundary.
+  merge_short_sections: false
+  section_overlap_paragraphs: 0
+
+semantic:
+  model: sentence-transformers/all-MiniLM-L6-v2
+  revision: "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  threshold_mode: percentile      # "percentile" or "fixed"
+  similarity_percentile: 25.0
+  similarity_threshold: 0.55
+
+runtime:
+  # Hardware-safe CPU-only defaults (verified 15.24 GB RAM / 3.13 GB free, 8 logical cores)
+  device: cpu
+  cpu_threads: 2
+  batch_size: 16
+  use_cache: true
+
+cache_dirs:
+  chunks: cache/chunks
+  semantic_embeddings: cache/chunking_embeddings
+  outputs: artifacts/chunking

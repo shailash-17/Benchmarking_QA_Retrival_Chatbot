@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** Phase 1 (Corpus, Frozen Benchmark & Core Evaluation) complete. Real `allenai/qasper` Parquet data (pinned revision `06806e4608976fc2fac0a090ac425d5b2b29caf4`) has been ingested, frozen into a 180-paper (36 dev / 144 eval) benchmark with SQLite storage, and verified with 33 passing Pytest tests. No heavy retrieval packages, embedding models, or external LLM APIs have been installed or called yet.
+> **Project Status:** Phase 2 (Chunking Engine Implementation) complete. All three chunking strategies (`fixed_size`, `section_aware`, `semantic` with real CPU-only `sentence-transformers/all-MiniLM-L6-v2` embeddings) are implemented, cached, and validated on all 36 `dev` papers (100% source character & paragraph coverage, 0 errors, frozen benchmark unchanged). No retrieval indexes, LLM SDKs, API calls, or frontend code exist yet.
 
 ## Research Modules
 
@@ -99,7 +99,29 @@ Use the existing `.venv\Scripts\python.exe` (do not recreate):
 .venv\Scripts\python.exe -m ruff check src tests
 ```
 
-Heavy retrieval (`[retrieval]`), LLM (`[llm]`), analysis (`[analysis]`), and API (`[api]`) dependency groups remain deferred to Phases 2–3. See [docs/evaluation_protocol.md](docs/evaluation_protocol.md) for metric and evidence-mapping definitions.
+Heavy retrieval (`[retrieval]`), LLM (`[llm]`), analysis (`[analysis]`), and API (`[api]`) dependency groups remain deferred to Phase 3+. See [docs/evaluation_protocol.md](docs/evaluation_protocol.md) for metric and evidence-mapping definitions.
+
+## Phase 2 Chunking CLI
+
+```powershell
+# 1. Install CPU-only PyTorch FIRST, then Phase 2 chunking dependency
+.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv\Scripts\python.exe -m pip install -e ".[chunking,dev]"
+.venv\Scripts\python.exe -m pip check
+
+# 2. Keep Hugging Face model cache inside workspace (gitignored)
+$env:HF_HOME = "C:\Users\Shailash\Downloads\scientific_paper_qa\models\hf_cache"
+
+# 3. Smoke test all three strategies on 3 dev papers
+.venv\Scripts\benchqa.exe chunk --strategy all --split dev --limit 3 --quiet --output-dir artifacts/chunking_smoke
+
+# 4. Run all three strategies on all 36 dev papers (never tune on eval)
+.venv\Scripts\benchqa.exe chunk --strategy all --split dev --quiet --output-dir artifacts/chunking_dev
+
+# 5. Validate saved chunk provenance & view stats
+.venv\Scripts\benchqa.exe validate-chunks --summary-file artifacts/chunking_dev/fixed_size_79e2b1b5_summary.json
+.venv\Scripts\benchqa.exe chunk-stats --dir artifacts/chunking_dev
+```
 
 ## Security & Research Integrity
 

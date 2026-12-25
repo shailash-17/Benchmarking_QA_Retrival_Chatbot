@@ -263,8 +263,199 @@ def cmd_stats(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_split_papers(
+    benchmark_dir: Path,
+    split: str = "dev",
+    limit: int | None = None,
+    paper_ids: list[str] | None = None,
+) -> list[PaperRecord]:
+    papers_path = benchmark_dir / "papers.jsonl"
+    if not papers_path.is_file():
+        raise FileNotFoundError(f"Benchmark papers not found: {papers_path}")
+    wanted = set(paper_ids) if paper_ids else None
+    selected: list[PaperRecord] = []
+    with papers_path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            raw = json.loads(line)
+            row_split = raw.pop("split", None)
+            if split != "all" and row_split != split:
+                continue
+            if wanted is not None and raw.get("paper_id") not in wanted:
+                continue
+            selected.append(PaperRecord.model_validate(raw))
+    selected.sort(key=lambda p: p.paper_id)
+    if limit is not None:
+        selected = selected[:limit]
+    return selected
+
+
+def _build_chunking_config_from_args(
+    args: argparse.Namespace,
+    strategy: str,
+    yaml_cfg: dict,
+):
+    from benchqa.chunking.schemas import ChunkingConfig
+
+    budgets = yaml_cfg.get("budgets", {})
+    tok = yaml_cfg.get("tokenizer", {})
+    sec = yaml_cfg.get("section_aware", {})
+    sem = yaml_cfg.get("semantic", {})
+    rt = yaml_cfg.get("runtime", {})
+
+    return ChunkingConfig(
+        strategy=strategy,  # type: ignore[arg-type]
+        chunking_version=yaml_cfg.get("chunking_version", "1.0.0"),
+        target_tokens=args.target_tokens
+        if args.target_tokens is not None
+        else budgets.get("target_tokens", 256),
+        overlap_tokens=args.overlap_tokens
+        if args.overlap_tokens is not None
+        else budgets.get("overlap_tokens", 32),
+        max_tokens=args.max_tokens
+        if args.max_tokens is not None
+        else budgets.get("max_tokens", 384),
+        min_tokens=args.min_tokens
+        if args.min_tokens is not None
+        else budgets.get("min_tokens", 32),
+        tokenizer_model=tok.get("model", "sentence-transformers/all-MiniLM-L6-v2"),
+        tokenizer_revision=tok.get("revision", "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"),
+        merge_short_sections=bool(sec.get("merge_short_sections", False)),
+        section_overlap_paragraphs=int(sec.get("section_overlap_paragraphs", 0)),
+        semantic_model=sem.get("model", "sentence-transformers/all-MiniLM-L6-v2"),
+        semantic_model_revision=sem.get("revision", "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"),
+        semantic_threshold_mode=args.threshold_mode or sem.get("threshold_mode", "percentile"),
+        semantic_similarity_threshold=(
+            args.similarity_threshold
+            if args.similarity_threshold is not None
+            else sem.get("similarity_threshold", 0.55)
+        ),
+        semantic_similarity_percentile=(
+            args.similarity_percentile
+            if args.similarity_percentile is not None
+            else sem.get("similarity_percentile", 25.0)
+        ),
+        cpu_threads=args.cpu_threads if args.cpu_threads is not None else rt.get("cpu_threads", 2),
+        batch_size=args.batch_size if args.batch_size is not None else rt.get("batch_size", 16),
+    )
+
+
+def cmd_chunk(args: argparse.Namespace) -> int:
+    from benchqa.chunking.runner import run_chunking_batch
+    from benchqa.config import load_yaml
+
+    root = find_repo_root()
+    base_cfg = load_base_config(repo_root=root)
+    bmk_cfg = load_benchmark_config(repo_root=root)
+    chunk_yaml = load_yaml(root / "configs" / "chunking.yaml")
+    paths = base_cfg.paths.resolve(root)
+
+    if args.split != "dev" and not args.allow_eval_split:
+        raise ValueError(
+            "Refusing to run chunking on non-dev split without --allow-eval-split. "
+            "Tune chunking strategies strictly on `dev` papers."
+        )
+
+    bmk_dir = paths["benchmark_dir"] / bmk_cfg.benchmark_id
+    paper_ids = (
+        [x.strip() for x in args.paper_ids.split(",") if x.strip()] if args.paper_ids else None
+    )
+    papers = _load_split_papers(bmk_dir, split=args.split, limit=args.limit, paper_ids=paper_ids)
+    if not papers:
+        raise ValueError("No papers matched the requested filter.")
+
+    cache_dirs = chunk_yaml.get("cache_dirs", {})
+    chunk_cache_dir = root / cache_dirs.get("chunks", "cache/chunks")
+    emb_cache_dir = root / cache_dirs.get("semantic_embeddings", "cache/chunking_embeddings")
+    output_dir = (
+        Path(args.output_dir)
+        if args.output_dir
+        else root / cache_dirs.get("outputs", "artifacts/chunking")
+    )
+
+    strategies = (
+        ["fixed_size", "section_aware", "semantic"] if args.strategy == "all" else [args.strategy]
+    )
+    results = []
+    for strat in strategies:
+        cfg = _build_chunking_config_from_args(args, strat, chunk_yaml)
+        summary = run_chunking_batch(
+            papers=papers,
+            config=cfg,
+            chunk_cache_dir=chunk_cache_dir,
+            embedding_cache_dir=emb_cache_dir,
+            output_dir=output_dir,
+            use_cache=not args.no_cache,
+            show_progress=not args.quiet,
+        )
+        results.append(summary)
+
+    print(json.dumps(results if len(results) > 1 else results[0], indent=2, ensure_ascii=False))
+    all_ok = all(r["stats"]["all_papers_valid"] for r in results)  # type: ignore[index]
+    return 0 if all_ok else 1
+
+
+def cmd_validate_chunks(args: argparse.Namespace) -> int:
+    from benchqa.chunking.schemas import ChunkingConfig, ChunkRecord
+    from benchqa.chunking.validation import validate_paper_chunks
+
+    root = find_repo_root()
+    base_cfg = load_base_config(repo_root=root)
+    bmk_cfg = load_benchmark_config(repo_root=root)
+    paths = base_cfg.paths.resolve(root)
+    bmk_dir = paths["benchmark_dir"] / bmk_cfg.benchmark_id
+
+    summary = json.loads(Path(args.summary_file).read_text(encoding="utf-8"))
+    cfg = ChunkingConfig.model_validate(summary["config"])
+    chunks_path = Path(args.chunks_file or summary["output_chunks_file"])
+
+    chunks_by_paper: dict[str, list[ChunkRecord]] = {}
+    with chunks_path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if line:
+                c = ChunkRecord.model_validate_json(line)
+                chunks_by_paper.setdefault(c.paper_id, []).append(c)
+
+    papers = _load_split_papers(bmk_dir, split="all", paper_ids=summary["paper_ids"])
+    reports = [validate_paper_chunks(p, chunks_by_paper.get(p.paper_id, []), cfg) for p in papers]
+    out = {
+        "valid": all(r.valid for r in reports),
+        "paper_count": len(reports),
+        "strategy": cfg.strategy,
+        "errors": [{"paper_id": r.paper_id, "errors": r.errors} for r in reports if not r.valid],
+        "warning_count": sum(len(r.warnings) for r in reports),
+    }
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return 0 if out["valid"] else 1
+
+
+def cmd_chunk_stats(args: argparse.Namespace) -> int:
+    root = find_repo_root()
+    stats_dir = Path(args.dir) if args.dir else root / "artifacts" / "chunking"
+    summaries = []
+    if stats_dir.is_dir():
+        for sp in sorted(stats_dir.glob("*_summary.json")):
+            data = json.loads(sp.read_text(encoding="utf-8"))
+            summaries.append(
+                {
+                    "summary_file": str(sp),
+                    "strategy": data.get("strategy"),
+                    "config_hash": data.get("config_hash", "")[:12],
+                    "paper_count": data.get("stats", {}).get("paper_count"),
+                    "cache": data.get("cache"),
+                    "runtime": data.get("runtime"),
+                    "stats": data.get("stats"),
+                }
+            )
+    print(json.dumps(summaries, indent=2, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA Phase 1 CLI")
+    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-2)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect-dataset", help="Inspect QASPER Parquet splits and schema")
@@ -287,6 +478,39 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_stats = sub.add_parser("stats", help="Display corpus and benchmark statistics")
     p_stats.set_defaults(func=cmd_stats)
+
+    p_chunk = sub.add_parser("chunk", help="Build chunks with provenance and persistent caching")
+    p_chunk.add_argument(
+        "--strategy",
+        choices=["fixed_size", "section_aware", "semantic", "all"],
+        default="all",
+    )
+    p_chunk.add_argument("--split", choices=["dev", "eval", "all"], default="dev")
+    p_chunk.add_argument("--allow-eval-split", action="store_true")
+    p_chunk.add_argument("--limit", type=int, default=None)
+    p_chunk.add_argument("--paper-ids", default=None, help="Comma-separated paper IDs")
+    p_chunk.add_argument("--target-tokens", type=int, default=None)
+    p_chunk.add_argument("--overlap-tokens", type=int, default=None)
+    p_chunk.add_argument("--max-tokens", type=int, default=None)
+    p_chunk.add_argument("--min-tokens", type=int, default=None)
+    p_chunk.add_argument("--threshold-mode", choices=["fixed", "percentile"], default=None)
+    p_chunk.add_argument("--similarity-threshold", type=float, default=None)
+    p_chunk.add_argument("--similarity-percentile", type=float, default=None)
+    p_chunk.add_argument("--cpu-threads", type=int, default=None)
+    p_chunk.add_argument("--batch-size", type=int, default=None)
+    p_chunk.add_argument("--output-dir", default=None)
+    p_chunk.add_argument("--no-cache", action="store_true")
+    p_chunk.add_argument("--quiet", action="store_true")
+    p_chunk.set_defaults(func=cmd_chunk)
+
+    p_vchk = sub.add_parser("validate-chunks", help="Validate chunk JSONL provenance and coverage")
+    p_vchk.add_argument("--summary-file", required=True)
+    p_vchk.add_argument("--chunks-file", default=None)
+    p_vchk.set_defaults(func=cmd_validate_chunks)
+
+    p_cstats = sub.add_parser("chunk-stats", help="Display saved chunking summary statistics")
+    p_cstats.add_argument("--dir", default=None)
+    p_cstats.set_defaults(func=cmd_chunk_stats)
 
     return parser
 

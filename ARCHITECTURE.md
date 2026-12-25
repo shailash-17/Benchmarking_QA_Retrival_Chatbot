@@ -80,6 +80,8 @@ Automated leakage tests in `tests/` will assert these object boundaries and veri
 
 ## 4. Caching, Rate Limiting & Resumability
 
+- **Chunk cache (`cache/chunks/`):** Atomic per-paper JSONL + SHA-256 `meta.json` keyed by `(paper_doc_hash, strategy, config_hash, tokenizer_model, tokenizer_revision, chunking_version[, semantic_model, semantic_model_revision])`. Automatically invalidates on config/model drift or checksum corruption.
+- **Semantic unit embedding cache (`cache/chunking_embeddings/`):** Compressed `.npz` arrays keyed by `(paper_doc_hash, model_name, revision, texts_sha256)` preventing redundant CPU inference during semantic boundary tuning.
 - **Embedding cache:** Stored on disk (`cache/embeddings/<model_slug>_<chunk_hash>.npz`) so changing Top-K or retrieval fusion does not recompute vectors.
 - **FAISS index cache:** Persisted under `cache/indexes/` keyed by `(chunk_hash, embedding_hash, index_type)`.
 - **LLM response cache (SQLite):** Table `llm_cache` keyed by SHA-256 of `(provider, model_id, role, prompt_version, temperature, input_payload)`. Distinguishes cache hits from live API calls.

@@ -72,3 +72,17 @@ across a question's annotations, and let `top_k` be the top-`K` retrieved chunks
   standard QASPER/SQuAD evaluation).
 - **Unanswerable questions:** Evaluated separately for abstention behavior; `exact_match` and
   `token_f1` return `MetricResult(value=None, defined=False, reason="unanswerable_question")`.
+
+## 6. Partial-Paragraph Evidence Coverage Extension (Phase 2)
+
+Phase 1 binary paragraph-ID `Recall@K` and `MRR` in `src/benchqa/evaluation/metrics.py` remain
+**unchanged**. Because a chunk containing a tiny fragment of a long paragraph should not
+automatically be conflated with retrieving the whole gold paragraph, Phase 2 adds a separate
+diagnostic helper `compute_paragraph_evidence_coverage` in
+[validation.py](../src/benchqa/chunking/validation.py).
+
+For every gold paragraph $p \in G$, it merges the character intervals
+`[para_char_start, para_char_end)` from all retrieved chunks' `source_spans` and reports the
+union fraction of paragraph characters actually covered ($\in [0, 1]$). Future retrieval
+evaluations can report **both** standard paragraph-ID Recall@K and coverage-weighted / thresholded
+Recall@K side by side.

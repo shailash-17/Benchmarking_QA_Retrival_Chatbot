@@ -44,31 +44,48 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 2 — Controlled Retrieval Study & Faithfulness Validation (Module 2)
+## Phase 2 — Chunking Engine Implementation (Complete)
 
-**Goal:** Implement chunkers, embeddings, retrievers, Gemini generator adapter, Groq faithfulness judge, and human validation workflow; execute controlled single-factor experiments on the frozen benchmark.
+**Goal:** Implement and validate `fixed_size`, `section_aware`, and `semantic` chunking with full source-span provenance, deterministic IDs, persistent caching, and CPU/memory safety on `dev` papers only — without touching retrieval, LLMs, or the frozen `eval` split.
+
+**Completed Tasks:**
+- [x] Verified Phase 1 frozen benchmark integrity (`06da352d2885251ec09f62c10fff9b7ce0d8a82966d95f2d754117a3dc98082a`) and committed Phase 1 locally (`eada2aa`).
+- [x] Inspected hardware (`AMD64`, 8 logical cores, 15.24 GB total / 3.13 GB free RAM, 212.5 GB free disk) and model download size (`all-MiniLM-L6-v2` ~87.33 MB safetensors + tokenizer).
+- [x] Installed CPU-only `torch 2.16.0+cpu` (`cuda_available: False`) followed by `sentence-transformers 5.7.0` (`pip check` clean).
+- [x] Implemented `src/benchqa/chunking/` (`schemas.py`, `tokenizers.py`, `base.py`, `cache.py`, `fixed.py`, `section_aware.py`, `semantic.py`, `validation.py`, `stats.py`, `runner.py`) plus `configs/chunking.yaml` and CLI commands (`chunk`, `validate-chunks`, `chunk-stats`).
+- [x] Added partial-paragraph evidence coverage extension metric (`compute_paragraph_evidence_coverage`) while keeping Phase 1 binary paragraph-ID metrics unchanged.
+- [x] Verified 3-paper smoke test and all 36 `dev` papers across all 3 strategies (100% char/paragraph coverage, 0 validation errors/warnings, byte-identical cache replay SHA-256 hashes).
+- [x] Verified all Pytest unit tests, `ruff check`, and unchanged frozen benchmark hashes.
+
+**Gate 2 → 3:** User reviews Phase 2 chunking report and approves Phase 3 (CPU retrieval & embedding index layer: BM25, FAISS CPU dense, hybrid RRF, and coverage-aware evaluation).
+
+---
+
+## Phase 3 — Embeddings, Retrieval, Controlled Study & Faithfulness Validation (Planned — Awaiting Approval)
+
+**Goal:** Implement retrieval indexes, verify live Gemini/Groq free-tier models & quotas, run human-validated faithfulness judging, and execute controlled single-factor experiments on the frozen benchmark.
 
 **Planned Tasks:**
-1. **Chunking (`chunking/`):** Implement `fixed_size`, `semantic`, and `section_aware` chunkers with full paragraph/section provenance and matched-budget reporting.
-2. **Embeddings (`embeddings/`):** Implement CPU `sentence-transformers` wrapper with L2 normalization, disk caching, and exact model revision logging. Download only approved lightweight CPU models (e.g., `all-MiniLM-L6-v2`, `BAAI/bge-small-en-v1.5`, `thenlper/gte-small` or approved scientific model).
-3. **Retrieval (`retrieval/`):** Implement BM25 (`rank-bm25`), dense (`faiss-cpu`), and hybrid (RRF / configurable alpha weighting) with index caching.
+1. **Retrieval dependencies (CPU-only):** Install `faiss-cpu` and `rank-bm25` (`pip install -e ".[retrieval]"`).
+2. **Embeddings (`embeddings/`):** Full-chunk CPU embedding builder with disk caching and model revision pinning.
+3. **Retrieval (`retrieval/`):** Implement BM25 (`rank-bm25`), dense (`faiss-cpu`), and hybrid (RRF / weighted) retrievers under `within_paper` scope.
 4. **Live API verification:** Verify active Gemini free-tier model ID & limits in AI Studio and Groq free-tier model ID & limits via `GET /openai/v1/models` before running any experiment.
 5. **Generation (`generation/`):** Implement `google-genai` adapter with persistent SQLite caching, rate limiter, bounded retries, prompt versioning, and strict anti-leakage input type.
 6. **Faithfulness judge (`evaluation/`):** Implement `groq` adapter with independent prompt, strict JSON schema validation, caching, and resumable queue.
 7. **Pilot calibration on `dev`:** Run a small pilot (e.g., 20–30 dev questions) to verify latency, token consumption, JSON reliability, and free-tier daily quota feasibility.
 8. **Human validation (`validation/`):** Export stratified sample for genuine human annotation, import completed labels, compute Cohen's $\kappa$, percent agreement, Spearman's $\rho$, binary F1, and confusion matrix.
-9. **Controlled experiment matrix (`experiments/`):** Execute single-factor sweeps (one factor varied at a time) using resumable runner, budgeting calls across daily free-tier limits (especially Groq's ~100 RPD cap).
+9. **Controlled experiment matrix (`experiments/`):** Execute single-factor sweeps (one factor varied at a time) using resumable runner, budgeting calls across daily free-tier limits.
 
 **Exit Criteria:**
 - Genuine experimental records stored in SQLite for every planned axis (chunking, retrieval, embedding, Top-K).
 - Human–LLM judge agreement computed from genuine user-supplied annotations.
 - Retrieval-only metrics computed over the full frozen eval set; LLM generation & judge run on full frozen eval set or a clearly documented, fixed, stratified eval subset if free-tier daily caps constrain full execution (never mixed silently).
 
-**Gate 2 → 3:** User reviews measured experiment tables, human–LLM agreement scores, and approves dashboard & release preparation.
+**Gate 3 → 4:** User reviews measured experiment tables, human–LLM agreement scores, and approves dashboard & release preparation.
 
 ---
 
-## Phase 3 — Analysis, Dashboard & Public Release (Module 3)
+## Phase 4 — Analysis, Dashboard & Public Release (Module 3 — Planned)
 
 **Goal:** Deliver automated statistical analysis, recommendations, interactive web dashboard, and public-release packaging.
 
