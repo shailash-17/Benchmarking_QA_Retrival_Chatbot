@@ -83,6 +83,19 @@ diagnostic helper `compute_paragraph_evidence_coverage` in
 
 For every gold paragraph $p \in G$, it merges the character intervals
 `[para_char_start, para_char_end)` from all retrieved chunks' `source_spans` and reports the
-union fraction of paragraph characters actually covered ($\in [0, 1]$). Future retrieval
-evaluations can report **both** standard paragraph-ID Recall@K and coverage-weighted / thresholded
-Recall@K side by side.
+union fraction of paragraph characters actually covered ($\in [0, 1]$). Phase 3 development
+retrieval evaluations report **both** standard paragraph-ID `Recall@K`/`MRR@K` and
+coverage-weighted / coverage-threshold (`>= 0.50`) `Recall@K` side by side, alongside context
+token counts to account for differing chunk lengths across Top-K comparisons.
+
+## 7. Token-Safe Embedding Windowing Policy (Phase 3)
+
+Because `sentence-transformers/all-MiniLM-L6-v2` has `max_seq_length = 256` (including special
+tokens) while `section_aware` and `semantic` chunks can reach up to `384` tokens, inputs exceeding
+the model's content budget (`max_seq_length - 2 - prefix_tokens`) are split into overlapping
+character-offset windows (`window_overlap_tokens = 32`), embedded individually on CPU, combined via
+**token-weighted mean pooling**, and L2-normalized.
+
+Limitations of pooled window embeddings: cross-window token attention is not modeled, and tokens
+inside overlap zones contribute proportionally to each window they appear in. Every source token
+is guaranteed to be represented in at least one window (`all_tokens_covered == True`).

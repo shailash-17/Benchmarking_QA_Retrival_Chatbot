@@ -397,32 +397,17 @@ class SemanticChunker(BaseChunker):
         else:
             threshold = float(np.percentile(sims, self.config.semantic_similarity_percentile))
 
-        chunks: list[ChunkRecord] = []
-        chunk_order = 0
+        raw_groups: list[list[SemanticUnit]] = []
         current_units: list[SemanticUnit] = []
         current_tokens = 0
         max_tokens = self.config.max_tokens
         min_tokens = self.config.min_tokens
 
         def _flush() -> None:
-            nonlocal chunk_order, current_units, current_tokens
+            nonlocal current_units, current_tokens
             if not current_units:
                 return
-            segments = _merge_unit_segments(current_units)
-            # Expand first/last unit of each paragraph to preserve leading/trailing whitespace
-            chunks.append(
-                assemble_chunk_record(
-                    paper_id=paper.paper_id,
-                    strategy=self.config.strategy,
-                    config_hash=self.config_hash,
-                    source_doc_hash=doc_hash,
-                    chunk_order=chunk_order,
-                    spans_with_text=segments,
-                    tokenizer=self.tokenizer,
-                    chunking_version=self.config.chunking_version,
-                )
-            )
-            chunk_order += 1
+            raw_groups.append(current_units)
             current_units = []
             current_tokens = 0
 
@@ -448,16 +433,17 @@ class SemanticChunker(BaseChunker):
                     target_tokens=min(self.config.target_tokens, max_tokens),
                     overlap_tokens=0,
                 ):
-                    current_units = [
-                        SemanticUnit(
-                            paragraph=unit.paragraph,
-                            char_start=unit.char_start + scs,
-                            char_end=unit.char_start + sce,
-                            text=sub_text,
-                            token_count=sub_tok,
-                        )
-                    ]
-                    _flush()
+                    raw_groups.append(
+                        [
+                            SemanticUnit(
+                                paragraph=unit.paragraph,
+                                char_start=unit.char_start + scs,
+                                char_end=unit.char_start + sce,
+                                text=sub_text,
+                                token_count=sub_tok,
+                            )
+                        ]
+                    )
                 continue
 
             if not current_units:
@@ -475,4 +461,67 @@ class SemanticChunker(BaseChunker):
             current_tokens += unit.token_count
 
         _flush()
+
+        # Merge undersized trailing/interior fragments (< min_tokens) into adjacent groups
+        # whenever doing so stays strictly within max_tokens.
+        def _group_tokens(group: list[SemanticUnit]) -> int:
+            segs = _merge_unit_segments(group)
+            joined = "\n\n".join(seg_text for _, _, _, seg_text in segs)
+            return self.tokenizer.count_tokens(joined)
+
+        merged_groups: list[list[SemanticUnit]] = [list(g) for g in raw_groups]
+        changed = True
+        while changed and len(merged_groups) > 1:
+            changed = False
+            i = 0
+            while i < len(merged_groups) and len(merged_groups) > 1:
+                g_tok = _group_tokens(merged_groups[i])
+                if g_tok >= min_tokens:
+                    i += 1
+                    continue
+                can_prev = (
+                    i > 0 and _group_tokens(merged_groups[i - 1] + merged_groups[i]) <= max_tokens
+                )
+                can_next = (
+                    i + 1 < len(merged_groups)
+                    and _group_tokens(merged_groups[i] + merged_groups[i + 1]) <= max_tokens
+                )
+                if can_prev and can_next:
+                    prev_tok = _group_tokens(merged_groups[i - 1])
+                    next_tok = _group_tokens(merged_groups[i + 1])
+                    if prev_tok <= next_tok:
+                        merged_groups[i - 1] = merged_groups[i - 1] + merged_groups[i]
+                        merged_groups.pop(i)
+                    else:
+                        merged_groups[i + 1] = merged_groups[i] + merged_groups[i + 1]
+                        merged_groups.pop(i)
+                    changed = True
+                    break
+                if can_prev:
+                    merged_groups[i - 1] = merged_groups[i - 1] + merged_groups[i]
+                    merged_groups.pop(i)
+                    changed = True
+                    break
+                if can_next:
+                    merged_groups[i + 1] = merged_groups[i] + merged_groups[i + 1]
+                    merged_groups.pop(i)
+                    changed = True
+                    break
+                i += 1
+
+        chunks: list[ChunkRecord] = []
+        for chunk_order, group in enumerate(merged_groups):
+            segments = _merge_unit_segments(group)
+            chunks.append(
+                assemble_chunk_record(
+                    paper_id=paper.paper_id,
+                    strategy=self.config.strategy,
+                    config_hash=self.config_hash,
+                    source_doc_hash=doc_hash,
+                    chunk_order=chunk_order,
+                    spans_with_text=segments,
+                    tokenizer=self.tokenizer,
+                    chunking_version=self.config.chunking_version,
+                )
+            )
         return chunks

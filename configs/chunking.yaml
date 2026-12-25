@@ -2,7 +2,7 @@
 # Tune parameters strictly on `dev` papers (36 papers).
 # Do NOT tune chunking thresholds on the 144 frozen `eval` papers.
 
-chunking_version: "1.0.0"
+chunking_version: "1.1.0"
 
 tokenizer:
   model: sentence-transformers/all-MiniLM-L6-v2

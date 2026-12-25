@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CHUNKING_VERSION = "1.0.0"
+CHUNKING_VERSION = "1.1.0"
 
 ChunkingStrategy = Literal["fixed_size", "section_aware", "semantic"]
 ThresholdMode = Literal["fixed", "percentile"]

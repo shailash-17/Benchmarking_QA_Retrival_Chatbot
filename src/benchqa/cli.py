@@ -454,8 +454,426 @@ def cmd_chunk_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_split_questions_and_gold(
+    benchmark_dir: Path,
+    split: str = "dev",
+    limit: int | None = None,
+    paper_ids: set[str] | None = None,
+):
+    from benchqa.schemas import GoldReference, QuestionInput
+
+    q_path = benchmark_dir / f"{split}_questions.jsonl"
+    g_path = benchmark_dir / f"{split}_gold_references.jsonl"
+    questions = _load_jsonl_models(q_path, QuestionInput)
+    golds = _load_jsonl_models(g_path, GoldReference)
+    if paper_ids is not None:
+        questions = [q for q in questions if q.paper_id in paper_ids]
+    questions.sort(key=lambda q: (q.paper_id, q.question_id))
+    if limit is not None:
+        questions = questions[:limit]
+    gold_by_qid = {g.question_id: g for g in golds}
+    return questions, gold_by_qid
+
+
+def _load_embedding_config_from_yaml(ret_yaml: dict, args: argparse.Namespace):
+    from benchqa.embeddings.schemas import EmbeddingConfig
+
+    emb = ret_yaml.get("embedding", {})
+    return EmbeddingConfig(
+        embedding_version=ret_yaml.get("embedding_version", "1.0.0"),
+        model_name=emb.get("model_name", "sentence-transformers/all-MiniLM-L6-v2"),
+        model_revision=emb.get("model_revision", "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"),
+        tokenizer_revision=emb.get(
+            "tokenizer_revision", "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+        ),
+        query_prefix=emb.get("query_prefix", ""),
+        document_prefix=emb.get("document_prefix", ""),
+        window_overlap_tokens=int(emb.get("window_overlap_tokens", 32)),
+        pooling_method=emb.get("pooling_method", "token_weighted_mean"),
+        normalize_l2=bool(emb.get("normalize_l2", True)),
+        cpu_threads=args.cpu_threads
+        if getattr(args, "cpu_threads", None) is not None
+        else int(emb.get("cpu_threads", 2)),
+        batch_size=args.batch_size
+        if getattr(args, "batch_size", None) is not None
+        else int(emb.get("batch_size", 16)),
+    )
+
+
+def cmd_embed_chunks(args: argparse.Namespace) -> int:
+    from benchqa.config import load_yaml
+    from benchqa.embeddings.engine import EmbeddingEngine
+    from benchqa.retrieval.evaluator import (
+        find_chunk_summary_for_strategy,
+        load_chunks_from_summary,
+    )
+
+    root = find_repo_root()
+    ret_yaml = load_yaml(root / "configs" / "retrieval.yaml")
+    p_cfg = ret_yaml.get("paths", {})
+    chunk_dir = (
+        Path(args.chunks_dir)
+        if args.chunks_dir
+        else root / p_cfg.get("chunk_artifacts_dir", "artifacts/chunking_dev_v1_1")
+    )
+    emb_cache_dir = root / p_cfg.get("embedding_cache_dir", "cache/embeddings")
+    emb_cfg = _load_embedding_config_from_yaml(ret_yaml, args)
+    engine = EmbeddingEngine(config=emb_cfg, cache_dir=emb_cache_dir)
+
+    strategies = (
+        ret_yaml.get("evaluation", {}).get(
+            "chunking_strategies", ["fixed_size", "section_aware", "semantic"]
+        )
+        if args.strategy == "all"
+        else [args.strategy]
+    )
+    out = []
+    for strat in strategies:
+        sp = find_chunk_summary_for_strategy(chunk_dir, strat)
+        chunks, c_summary = load_chunks_from_summary(sp)
+        chunks.sort(key=lambda c: c.chunk_id)
+        _vecs, meta, _ws = engine.embed_documents(
+            doc_ids=[c.chunk_id for c in chunks],
+            texts=[c.text for c in chunks],
+            extra_fingerprint=f"{strat}:{c_summary['config_hash']}",
+            use_cache=not args.no_cache,
+            show_progress=not args.quiet,
+        )
+        out.append({"strategy": strat, **meta.model_dump(mode="json")})
+    print(json.dumps(out if len(out) > 1 else out[0], indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_build_indexes(args: argparse.Namespace) -> int:
+    from benchqa.config import load_yaml
+    from benchqa.embeddings.engine import EmbeddingEngine
+    from benchqa.retrieval.evaluator import (
+        build_bm25_indexes,
+        build_or_load_faiss_indexes,
+        find_chunk_summary_for_strategy,
+        group_chunks_by_paper,
+        load_chunks_from_summary,
+    )
+
+    root = find_repo_root()
+    ret_yaml = load_yaml(root / "configs" / "retrieval.yaml")
+    p_cfg = ret_yaml.get("paths", {})
+    bm25_cfg = ret_yaml.get("bm25", {})
+    chunk_dir = (
+        Path(args.chunks_dir)
+        if args.chunks_dir
+        else root / p_cfg.get("chunk_artifacts_dir", "artifacts/chunking_dev_v1_1")
+    )
+    emb_cache_dir = root / p_cfg.get("embedding_cache_dir", "cache/embeddings")
+    idx_cache_dir = root / p_cfg.get("index_cache_dir", "cache/indexes")
+    emb_cfg = _load_embedding_config_from_yaml(ret_yaml, args)
+    engine = EmbeddingEngine(config=emb_cfg, cache_dir=emb_cache_dir)
+
+    strategies = (
+        ret_yaml.get("evaluation", {}).get(
+            "chunking_strategies", ["fixed_size", "section_aware", "semantic"]
+        )
+        if args.strategy == "all"
+        else [args.strategy]
+    )
+    report: list[dict[str, object]] = []
+    for strat in strategies:
+        sp = find_chunk_summary_for_strategy(chunk_dir, strat)
+        chunks, c_summary = load_chunks_from_summary(sp)
+        c_hash = str(c_summary["config_hash"])
+        grouped = group_chunks_by_paper(chunks)
+        entry: dict[str, object] = {"strategy": strat, "chunk_config_hash": c_hash[:12]}
+
+        bm25_root = idx_cache_dir / "bm25" / f"{strat}_{c_hash[:8]}"
+        _, bm25_s = build_bm25_indexes(
+            grouped,
+            k1=float(bm25_cfg.get("k1", 1.5)),
+            b=float(bm25_cfg.get("b", 0.75)),
+            epsilon=float(bm25_cfg.get("epsilon", 0.25)),
+            meta_root=bm25_root,
+        )
+        entry["bm25"] = {"build_seconds": bm25_s, "papers": len(grouped)}
+
+        ordered = [c for pid in sorted(grouped.keys()) for c in grouped[pid]]
+        vecs, meta, _ = engine.embed_documents(
+            doc_ids=[c.chunk_id for c in ordered],
+            texts=[c.text for c in ordered],
+            extra_fingerprint=f"{strat}:{c_hash}",
+            use_cache=not args.no_cache,
+            show_progress=not args.quiet,
+        )
+        vecs_by_paper = {}
+        off = 0
+        for pid in sorted(grouped.keys()):
+            n = len(grouped[pid])
+            vecs_by_paper[pid] = vecs[off : off + n]
+            off += n
+        faiss_root = idx_cache_dir / "faiss" / f"{strat}_{c_hash[:8]}_{engine.config_hash[:8]}"
+        _, faiss_info = build_or_load_faiss_indexes(
+            grouped,
+            vecs_by_paper,
+            emb_cfg.model_name,
+            emb_cfg.model_revision,
+            faiss_root,
+            use_cache=not args.no_cache,
+        )
+        entry["faiss"] = faiss_info
+        entry["embedding_cache_hit"] = meta.cache_hit
+        report.append(entry)
+
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_retrieve(args: argparse.Namespace) -> int:
+    from benchqa.config import load_yaml
+    from benchqa.embeddings.engine import EmbeddingEngine
+    from benchqa.retrieval.bm25 import BM25PaperIndex, BM25Retriever
+    from benchqa.retrieval.dense import DenseFaissRetriever, FaissPaperIndex
+    from benchqa.retrieval.evaluator import (
+        find_chunk_summary_for_strategy,
+        load_chunks_from_summary,
+    )
+    from benchqa.retrieval.hybrid import HybridRRFRetriever
+    from benchqa.retrieval.schemas import RetrievalConfig
+    from benchqa.schemas import QuestionInput
+
+    root = find_repo_root()
+    ret_yaml = load_yaml(root / "configs" / "retrieval.yaml")
+    p_cfg = ret_yaml.get("paths", {})
+    bm25_cfg = ret_yaml.get("bm25", {})
+    hybrid_cfg = ret_yaml.get("hybrid", {})
+    chunk_dir = root / p_cfg.get("chunk_artifacts_dir", "artifacts/chunking_dev_v1_1")
+    sp = find_chunk_summary_for_strategy(chunk_dir, args.strategy)
+    chunks, c_summary = load_chunks_from_summary(sp)
+    p_chunks = sorted([c for c in chunks if c.paper_id == args.paper_id], key=lambda c: c.chunk_id)
+    if not p_chunks:
+        raise ValueError(f"No chunks found for paper_id='{args.paper_id}' in {sp}.")
+
+    q = QuestionInput(
+        question_id=args.question_id,
+        paper_id=args.paper_id,
+        split="dev",
+        question_text=args.query,
+    )
+    c_hash = str(c_summary["config_hash"])
+    bm25_ret = BM25Retriever(
+        RetrievalConfig(
+            method="bm25",
+            top_k=args.top_k,
+            bm25_k1=float(bm25_cfg.get("k1", 1.5)),
+            bm25_b=float(bm25_cfg.get("b", 0.75)),
+            bm25_epsilon=float(bm25_cfg.get("epsilon", 0.25)),
+        ),
+        {args.paper_id: BM25PaperIndex(args.paper_id, p_chunks)},
+        chunk_config_hash=c_hash,
+    )
+    if args.method == "bm25":
+        hits = bm25_ret.retrieve(q, top_k=args.top_k)
+    else:
+        emb_cfg = _load_embedding_config_from_yaml(ret_yaml, args)
+        engine = EmbeddingEngine(
+            config=emb_cfg, cache_dir=root / p_cfg.get("embedding_cache_dir", "cache/embeddings")
+        )
+        d_vecs, _, _ = engine.embed_documents(
+            [c.chunk_id for c in p_chunks],
+            [c.text for c in p_chunks],
+            extra_fingerprint=f"{args.strategy}:{c_hash}",
+        )
+        q_vecs, _, _ = engine.embed_queries([q.question_id], [q.question_text])
+        dense_ret = DenseFaissRetriever(
+            RetrievalConfig(
+                method="dense",
+                top_k=args.top_k,
+                embedding_model=emb_cfg.model_name,
+                embedding_revision=emb_cfg.model_revision,
+            ),
+            {
+                args.paper_id: FaissPaperIndex(
+                    args.paper_id, p_chunks, d_vecs, emb_cfg.model_name, emb_cfg.model_revision
+                )
+            },
+            {q.question_id: q_vecs[0]},
+            chunk_config_hash=c_hash,
+        )
+        if args.method == "dense":
+            hits = dense_ret.retrieve(q, top_k=args.top_k)
+        else:
+            h_ret = HybridRRFRetriever(
+                RetrievalConfig(
+                    method="hybrid",
+                    top_k=args.top_k,
+                    embedding_model=emb_cfg.model_name,
+                    embedding_revision=emb_cfg.model_revision,
+                    rrf_k=int(hybrid_cfg.get("rrf_k", 60)),
+                    candidate_depth=int(hybrid_cfg.get("candidate_depth", 50)),
+                ),
+                bm25_retriever=bm25_ret,
+                dense_retriever=dense_ret,
+                chunk_config_hash=c_hash,
+            )
+            hits = h_ret.retrieve(q, top_k=args.top_k)
+
+    print(json.dumps([h.model_dump(mode="json") for h in hits], indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_eval_retrieval(args: argparse.Namespace) -> int:
+    from benchqa.config import load_yaml
+    from benchqa.retrieval.evaluator import run_retrieval_matrix
+
+    root = find_repo_root()
+    base_cfg = load_base_config(repo_root=root)
+    bmk_cfg = load_benchmark_config(repo_root=root)
+    ret_yaml = load_yaml(root / "configs" / "retrieval.yaml")
+    paths = base_cfg.paths.resolve(root)
+
+    if args.split != "dev":
+        raise ValueError(
+            "Phase 3 retrieval evaluation is restricted strictly to `dev` papers. "
+            "Do not execute experiments on the frozen `eval` set."
+        )
+
+    bmk_dir = paths["benchmark_dir"] / bmk_cfg.benchmark_id
+    papers = _load_split_papers(bmk_dir, split="dev", limit=args.limit_papers)
+    allowed_pids = {p.paper_id for p in papers}
+    questions, gold_by_qid = _load_split_questions_and_gold(
+        bmk_dir, split="dev", limit=args.limit_questions, paper_ids=allowed_pids
+    )
+
+    p_cfg = ret_yaml.get("paths", {})
+    ev_cfg = ret_yaml.get("evaluation", {})
+    strategies = (
+        ev_cfg.get("chunking_strategies", ["fixed_size", "section_aware", "semantic"])
+        if args.strategy == "all"
+        else [args.strategy]
+    )
+    methods = (
+        ev_cfg.get("retrieval_methods", ["bm25", "dense", "hybrid"])
+        if args.method == "all"
+        else [args.method]
+    )
+    top_k_vals = (
+        [int(x.strip()) for x in args.top_k.split(",") if x.strip()]
+        if args.top_k
+        else [int(x) for x in ev_cfg.get("top_k_values", [3, 5, 8, 10])]
+    )
+
+    emb_cfg = _load_embedding_config_from_yaml(ret_yaml, args)
+    out_dir = (
+        Path(args.output_dir)
+        if args.output_dir
+        else root / p_cfg.get("output_dir", "artifacts/retrieval_dev")
+    )
+
+    report = run_retrieval_matrix(
+        papers=papers,
+        questions=questions,
+        gold_by_qid=gold_by_qid,
+        chunk_artifacts_dir=root / p_cfg.get("chunk_artifacts_dir", "artifacts/chunking_dev_v1_1"),
+        strategies=strategies,
+        methods=methods,
+        top_k_values=top_k_vals,
+        embedding_config=emb_cfg,
+        retrieval_cfg=ret_yaml,
+        embedding_cache_dir=root / p_cfg.get("embedding_cache_dir", "cache/embeddings"),
+        index_cache_dir=root / p_cfg.get("index_cache_dir", "cache/indexes"),
+        retrieval_cache_dir=root / p_cfg.get("retrieval_cache_dir", "cache/retrieval"),
+        output_dir=out_dir,
+        use_cache=not args.no_cache,
+        show_progress=not args.quiet,
+    )
+    print(
+        json.dumps(
+            {
+                "status": "ok",
+                "output_dir": str(out_dir),
+                "paper_count": report["paper_count"],
+                "question_count": report["question_count"],
+                "runs_count": len(report["runs"]),  # type: ignore[arg-type]
+                "runtime": report["runtime"],
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+def cmd_validate_indexes(args: argparse.Namespace) -> int:
+    from benchqa.config import load_yaml
+
+    root = find_repo_root()
+    ret_yaml = load_yaml(root / "configs" / "retrieval.yaml")
+    p_cfg = ret_yaml.get("paths", {})
+    idx_root = (
+        Path(args.index_dir)
+        if args.index_dir
+        else root / p_cfg.get("index_cache_dir", "cache/indexes")
+    )
+    bm25_metas = (
+        sorted((idx_root / "bm25").rglob("meta.json")) if (idx_root / "bm25").is_dir() else []
+    )
+    faiss_metas = (
+        sorted((idx_root / "faiss").rglob("meta.json")) if (idx_root / "faiss").is_dir() else []
+    )
+    errors = []
+    for mp in faiss_metas:
+        meta = json.loads(mp.read_text(encoding="utf-8"))
+        idx_file = mp.parent / "index.faiss"
+        if not idx_file.is_file():
+            errors.append(f"Missing index.faiss for {mp}")
+        elif meta.get("ntotal", 0) < 0 or meta.get("dim", 0) <= 0:
+            errors.append(f"Invalid FAISS metadata in {mp}")
+
+    print(
+        json.dumps(
+            {
+                "valid": len(errors) == 0,
+                "bm25_index_metadata_count": len(bm25_metas),
+                "faiss_index_count": len(faiss_metas),
+                "errors": errors,
+            },
+            indent=2,
+        )
+    )
+    return 0 if not errors else 1
+
+
+def cmd_retrieval_stats(args: argparse.Namespace) -> int:
+    root = find_repo_root()
+    summary_path = (
+        Path(args.summary_file)
+        if args.summary_file
+        else root / "artifacts" / "retrieval_dev" / "retrieval_matrix_summary.json"
+    )
+    data = json.loads(summary_path.read_text(encoding="utf-8"))
+    compact = []
+    for r in data.get("runs", []):
+        ev = r["evaluation"]
+        entry = {
+            "strategy": r["chunking_strategy"],
+            "method": r["retrieval_method"],
+            "cache_hit": r["retrieval_cache_hit"],
+            "latency_ms": ev["latency_ms"],
+            "metrics_by_k": {},
+        }
+        for k, m in ev["metrics_by_k"].items():
+            entry["metrics_by_k"][k] = {
+                "primary_recall": m["primary_eligible_subset"]["recall_at_k"],
+                "primary_mrr": m["primary_eligible_subset"]["mrr_at_k"],
+                "primary_cov_weighted": m["primary_eligible_subset"][
+                    "coverage_weighted_recall_at_k"
+                ],
+                "mean_ctx_tokens": m["context_tokens"]["mean"],
+            }
+        compact.append(entry)
+    print(json.dumps({"runtime": data.get("runtime"), "runs": compact}, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-2)")
+    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-3)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect-dataset", help="Inspect QASPER Parquet splits and schema")
@@ -511,6 +929,75 @@ def build_parser() -> argparse.ArgumentParser:
     p_cstats = sub.add_parser("chunk-stats", help="Display saved chunking summary statistics")
     p_cstats.add_argument("--dir", default=None)
     p_cstats.set_defaults(func=cmd_chunk_stats)
+
+    p_emb = sub.add_parser("embed-chunks", help="Build cached CPU embeddings for saved chunks")
+    p_emb.add_argument(
+        "--strategy",
+        choices=["fixed_size", "section_aware", "semantic", "all"],
+        default="all",
+    )
+    p_emb.add_argument("--chunks-dir", default=None)
+    p_emb.add_argument("--cpu-threads", type=int, default=None)
+    p_emb.add_argument("--batch-size", type=int, default=None)
+    p_emb.add_argument("--no-cache", action="store_true")
+    p_emb.add_argument("--quiet", action="store_true")
+    p_emb.set_defaults(func=cmd_embed_chunks)
+
+    p_idx = sub.add_parser("build-indexes", help="Build persistent BM25 metadata and FAISS indexes")
+    p_idx.add_argument(
+        "--strategy",
+        choices=["fixed_size", "section_aware", "semantic", "all"],
+        default="all",
+    )
+    p_idx.add_argument("--chunks-dir", default=None)
+    p_idx.add_argument("--cpu-threads", type=int, default=None)
+    p_idx.add_argument("--batch-size", type=int, default=None)
+    p_idx.add_argument("--no-cache", action="store_true")
+    p_idx.add_argument("--quiet", action="store_true")
+    p_idx.set_defaults(func=cmd_build_indexes)
+
+    p_ret = sub.add_parser("retrieve", help="Retrieve chunks for a single real dev question")
+    p_ret.add_argument(
+        "--strategy", choices=["fixed_size", "section_aware", "semantic"], required=True
+    )
+    p_ret.add_argument("--method", choices=["bm25", "dense", "hybrid"], required=True)
+    p_ret.add_argument("--paper-id", required=True)
+    p_ret.add_argument("--question-id", default="adhoc_query")
+    p_ret.add_argument("--query", required=True)
+    p_ret.add_argument("--top-k", type=int, default=5)
+    p_ret.add_argument("--cpu-threads", type=int, default=None)
+    p_ret.add_argument("--batch-size", type=int, default=None)
+    p_ret.set_defaults(func=cmd_retrieve)
+
+    p_evr = sub.add_parser("eval-retrieval", help="Evaluate retrieval matrix on dev split only")
+    p_evr.add_argument("--split", choices=["dev"], default="dev")
+    p_evr.add_argument(
+        "--strategy",
+        choices=["fixed_size", "section_aware", "semantic", "all"],
+        default="all",
+    )
+    p_evr.add_argument(
+        "--method",
+        choices=["bm25", "dense", "hybrid", "all"],
+        default="all",
+    )
+    p_evr.add_argument("--top-k", default=None, help="Comma-separated K values, e.g. 3,5,8,10")
+    p_evr.add_argument("--limit-papers", type=int, default=None)
+    p_evr.add_argument("--limit-questions", type=int, default=None)
+    p_evr.add_argument("--cpu-threads", type=int, default=None)
+    p_evr.add_argument("--batch-size", type=int, default=None)
+    p_evr.add_argument("--output-dir", default=None)
+    p_evr.add_argument("--no-cache", action="store_true")
+    p_evr.add_argument("--quiet", action="store_true")
+    p_evr.set_defaults(func=cmd_eval_retrieval)
+
+    p_vidx = sub.add_parser("validate-indexes", help="Validate persisted BM25 and FAISS indexes")
+    p_vidx.add_argument("--index-dir", default=None)
+    p_vidx.set_defaults(func=cmd_validate_indexes)
+
+    p_rstats = sub.add_parser("retrieval-stats", help="Display retrieval matrix summary metrics")
+    p_rstats.add_argument("--summary-file", default=None)
+    p_rstats.set_defaults(func=cmd_retrieval_stats)
 
     return parser
 

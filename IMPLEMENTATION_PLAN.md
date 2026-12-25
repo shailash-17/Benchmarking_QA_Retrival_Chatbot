@@ -61,9 +61,24 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 3 — Embeddings, Retrieval, Controlled Study & Faithfulness Validation (Planned — Awaiting Approval)
+## Phase 3 — Embeddings & Retrieval Engine (Complete — `dev` Only)
 
-**Goal:** Implement retrieval indexes, verify live Gemini/Groq free-tier models & quotas, run human-validated faithfulness judging, and execute controlled single-factor experiments on the frozen benchmark.
+**Goal:** Fix Phase 2 chunking edge cases (`v1.1.0`), install CPU-only `faiss-cpu` and `rank-bm25`, implement token-safe cached CPU embeddings, sparse BM25, dense FAISS CPU, and hybrid RRF retrieval, and validate on all 36 `dev` papers (124 questions) without touching `frozen_eval` or calling external LLM APIs.
+
+**Completed Tasks:**
+- [x] Committed Phase 2 baseline locally (`059a357`).
+- [x] Fixed `fixed_size` 256 vs. 257 overflow (`max=256`) and `semantic` sub-`min_tokens` trailing chunks (`min=32`, `1,225` chunks); bumped `chunking_version` to `1.1.0`, preserving `v1.0.0` manifests under `artifacts/chunking_dev/`.
+- [x] Installed `faiss-cpu 1.16.1` and `rank-bm25 0.2.2` (`pip check` clean).
+- [x] Implemented `src/benchqa/embeddings/` (`schemas.py`, `windowing.py`, `engine.py`) with token-safe sliding windows + token-weighted mean pooling (zero silent truncation) and `.npz` caching.
+- [x] Implemented `src/benchqa/retrieval/` (`schemas.py`, `base.py`, `bm25.py`, `dense.py`, `hybrid.py`, `evaluator.py`) under strict `within_paper` scope and `QuestionInput` anti-leakage boundary.
+- [x] Added CLI commands (`embed-chunks`, `build-indexes`, `retrieve`, `eval-retrieval`, `validate-indexes`, `retrieval-stats`) and `configs/retrieval.yaml`.
+- [x] Evaluated full 36-paper `dev` matrix (3 chunkers × 3 retrievers × K ∈ {3,5,8,10}) using real `all-MiniLM-L6-v2` embeddings; verified cache replay, FAISS/NumPy equivalence, index integrity, and unchanged frozen benchmark hashes.
+
+**Gate 3 → 4:** User reviews Phase 3 dev retrieval report and approves Phase 4 (multiple embedding-model comparisons on `dev` / approved scope before any `frozen_eval` runs or LLM integration).
+
+---
+
+## Phase 4 — Multi-Embedding Comparison, LLM Generation, Judge & Controlled Study (Planned — Awaiting Approval)
 
 **Planned Tasks:**
 1. **Retrieval dependencies (CPU-only):** Install `faiss-cpu` and `rank-bm25` (`pip install -e ".[retrieval]"`).

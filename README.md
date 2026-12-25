@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** Phase 2 (Chunking Engine Implementation) complete. All three chunking strategies (`fixed_size`, `section_aware`, `semantic` with real CPU-only `sentence-transformers/all-MiniLM-L6-v2` embeddings) are implemented, cached, and validated on all 36 `dev` papers (100% source character & paragraph coverage, 0 errors, frozen benchmark unchanged). No retrieval indexes, LLM SDKs, API calls, or frontend code exist yet.
+> **Project Status:** Phase 3 (Embeddings & Retrieval Engine) complete. Pinned CPU-only `sentence-transformers/all-MiniLM-L6-v2` embeddings with token-safe windowing (zero silent truncation), sparse BM25 (`rank-bm25`), dense FAISS CPU (`IndexFlatIP`), and hybrid Reciprocal Rank Fusion (RRF) are implemented, cached, and evaluated across all 36 `dev` papers (124 questions). Frozen `eval` split (144 papers, 470 questions) remains untouched. No LLM SDKs, API calls, or frontend code exist yet.
 
 ## Research Modules
 
@@ -119,8 +119,29 @@ $env:HF_HOME = "C:\Users\Shailash\Downloads\scientific_paper_qa\models\hf_cache"
 .venv\Scripts\benchqa.exe chunk --strategy all --split dev --quiet --output-dir artifacts/chunking_dev
 
 # 5. Validate saved chunk provenance & view stats
-.venv\Scripts\benchqa.exe validate-chunks --summary-file artifacts/chunking_dev/fixed_size_79e2b1b5_summary.json
-.venv\Scripts\benchqa.exe chunk-stats --dir artifacts/chunking_dev
+.venv\Scripts\benchqa.exe validate-chunks --summary-file artifacts/chunking_dev_v1_1/fixed_size_ff430234_summary.json
+.venv\Scripts\benchqa.exe chunk-stats --dir artifacts/chunking_dev_v1_1
+```
+
+## Phase 3 Embeddings & Retrieval CLI (`dev` Only)
+
+```powershell
+# 1. Install Phase 3 CPU retrieval dependencies only
+.venv\Scripts\python.exe -m pip install "faiss-cpu>=1.8,<2" "rank-bm25>=0.2.2,<0.3"
+.venv\Scripts\python.exe -m pip check
+
+# 2. Precompute cached CPU document embeddings & build BM25 + FAISS indexes
+$env:HF_HOME = "C:\Users\Shailash\Downloads\scientific_paper_qa\models\hf_cache"
+.venv\Scripts\benchqa.exe embed-chunks --strategy all --quiet
+.venv\Scripts\benchqa.exe build-indexes --strategy all --quiet
+.venv\Scripts\benchqa.exe validate-indexes
+
+# 3. Run full 36-paper dev evaluation matrix (3 chunkers x 3 retrievers x K={3,5,8,10})
+.venv\Scripts\benchqa.exe eval-retrieval --split dev --strategy all --method all --top-k 3,5,8,10 --quiet --output-dir artifacts/retrieval_dev
+.venv\Scripts\benchqa.exe retrieval-stats --summary-file artifacts/retrieval_dev/retrieval_matrix_summary.json
+
+# 4. Ad-hoc single-question within-paper retrieval
+.venv\Scripts\benchqa.exe retrieve --strategy section_aware --method hybrid --paper-id 1603.04513 --query "What dataset is used?" --top-k 5
 ```
 
 ## Security & Research Integrity

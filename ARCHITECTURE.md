@@ -82,8 +82,9 @@ Automated leakage tests in `tests/` will assert these object boundaries and veri
 
 - **Chunk cache (`cache/chunks/`):** Atomic per-paper JSONL + SHA-256 `meta.json` keyed by `(paper_doc_hash, strategy, config_hash, tokenizer_model, tokenizer_revision, chunking_version[, semantic_model, semantic_model_revision])`. Automatically invalidates on config/model drift or checksum corruption.
 - **Semantic unit embedding cache (`cache/chunking_embeddings/`):** Compressed `.npz` arrays keyed by `(paper_doc_hash, model_name, revision, texts_sha256)` preventing redundant CPU inference during semantic boundary tuning.
-- **Embedding cache:** Stored on disk (`cache/embeddings/<model_slug>_<chunk_hash>.npz`) so changing Top-K or retrieval fusion does not recompute vectors.
-- **FAISS index cache:** Persisted under `cache/indexes/` keyed by `(chunk_hash, embedding_hash, index_type)`.
+- **Embedding cache (`cache/embeddings/`):** Disk-backed `.npz` + `meta.json` + `window_stats.jsonl` keyed by `(embedding_config_hash, role, extra_fingerprint, items_sha256)` including `window_overlap_tokens` and `pooling_method` (`token_weighted_mean`). Enforces token-safe sliding windows so inputs exceeding `max_seq_length` (256) are never silently truncated.
+- **Index cache (`cache/indexes/`):** Per-paper BM25 metadata (`bm25/`) and persisted FAISS CPU `IndexFlatIP` binaries (`faiss/`) keyed by chunk set and embedding vector SHA-256 hashes.
+- **Retrieval result cache (`cache/retrieval/`):** Deterministic ranked JSONL results keyed by `(strategy, chunk_cfg_hash, method, retriever_cfg_hash, max_k, question_ids)`.
 - **LLM response cache (SQLite):** Table `llm_cache` keyed by SHA-256 of `(provider, model_id, role, prompt_version, temperature, input_payload)`. Distinguishes cache hits from live API calls.
 - **Rate limiter:** Per-provider token-bucket / sliding-window limiter configured via `configs/providers.yaml` (RPM, RPD, TPM, TPD).
 - **Bounded retries:** Retry transient `429` / `5xx` errors with exponential backoff + jitter up to `max_retries`; never retry `400`/`401`/`403` or model-not-found errors.

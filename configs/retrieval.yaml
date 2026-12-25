@@ -1,0 +1,68 @@
+# BenchQA Phase 3 — Embeddings & Retrieval Configuration
+# Evaluation restricted strictly to `dev` papers (36 papers, 124 questions).
+# Do NOT run final experiments on the 144 frozen `eval` papers during Phase 3.
+
+retrieval_version: "1.0.0"
+embedding_version: "1.0.0"
+retrieval_scope: within_paper
+
+embedding:
+  model_name: sentence-transformers/all-MiniLM-L6-v2
+  model_revision: "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  tokenizer_revision: "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  # Leave null for models like all-MiniLM-L6-v2 that do not require instruction prefixes.
+  query_prefix: ""
+  document_prefix: ""
+  # Token-safe windowing prevents silent truncation when chunk tokens > max_seq_length (256).
+  window_overlap_tokens: 32
+  pooling_method: token_weighted_mean
+  normalize_l2: true
+  dtype: float32
+  # Hardware-safe CPU-only defaults
+  device: cpu
+  cpu_threads: 2
+  batch_size: 16
+
+bm25:
+  k1: 1.5
+  b: 0.75
+  epsilon: 0.25
+  tokenizer: scientific_alnum_v1
+
+dense:
+  backend: faiss_cpu
+  index_type: IndexFlatIP
+  metric: cosine_via_l2_inner_product
+
+hybrid:
+  fusion: rrf
+  rrf_k: 60
+  candidate_depth: 50
+  weights:
+    bm25: 1.0
+    dense: 1.0
+
+evaluation:
+  split: dev
+  chunking_strategies:
+    - fixed_size
+    - section_aware
+    - semantic
+  retrieval_methods:
+    - bm25
+    - dense
+    - hybrid
+  top_k_values:
+    - 3
+    - 5
+    - 8
+    - 10
+  # Coverage threshold reported alongside continuous mean coverage as an extension metric
+  coverage_hit_threshold: 0.50
+
+paths:
+  chunk_artifacts_dir: artifacts/chunking_dev_v1_1
+  embedding_cache_dir: cache/embeddings
+  index_cache_dir: cache/indexes
+  retrieval_cache_dir: cache/retrieval
+  output_dir: artifacts/retrieval_dev

@@ -1,7 +1,33 @@
-"""CPU-only embedding providers and persistent vector caching.
+"""CPU-only embedding engine with token-safe windowing and persistent caching."""
 
-Responsibilities (Phase 2):
-- Wrap configurable `sentence-transformers` models strictly on CPU (`device="cpu"`).
-- Produce L2-normalized dense embeddings with model ID and revision fingerprinting.
-- Cache vectors on disk keyed by `(model_id, model_revision, chunk_set_hash)`.
-"""
+from benchqa.embeddings.engine import (
+    EmbeddingCache,
+    EmbeddingEngine,
+    SentenceTransformerBackend,
+    compute_embedding_config_hash,
+)
+from benchqa.embeddings.schemas import (
+    EMBEDDING_VERSION,
+    EmbeddingBatchResult,
+    EmbeddingConfig,
+    WindowEmbeddingStats,
+)
+from benchqa.embeddings.windowing import (
+    l2_normalize,
+    pool_window_embeddings,
+    split_text_into_token_safe_windows,
+)
+
+__all__ = [
+    "EMBEDDING_VERSION",
+    "EmbeddingBatchResult",
+    "EmbeddingCache",
+    "EmbeddingConfig",
+    "EmbeddingEngine",
+    "SentenceTransformerBackend",
+    "WindowEmbeddingStats",
+    "compute_embedding_config_hash",
+    "l2_normalize",
+    "pool_window_embeddings",
+    "split_text_into_token_safe_windows",
+]

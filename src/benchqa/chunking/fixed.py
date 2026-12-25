@@ -61,7 +61,6 @@ class FixedSizeChunker(BaseChunker):
 
         n_tokens = len(token_refs)
         target = self.config.target_tokens
-        step = max(1, target - self.config.overlap_tokens)
 
         chunks: list[ChunkRecord] = []
         tok_start = 0
@@ -69,27 +68,30 @@ class FixedSizeChunker(BaseChunker):
 
         while tok_start < n_tokens:
             tok_end = min(n_tokens, tok_start + target)
-            window_refs = token_refs[tok_start:tok_end]
 
-            # Group consecutive token offsets by paragraph index while preserving exact
-            # leading/trailing characters for full paragraph boundaries
-            segments: list[tuple[ParagraphRecord, int, int, str]] = []
-            i = 0
-            while i < len(window_refs):
-                p_idx = window_refs[i][0]
-                para = non_empty_paras[p_idx]
-                p_tok_start, p_tok_end = para_token_bounds[p_idx]
-                seg_tok_start = tok_start + i
-                j = i
-                while j < len(window_refs) and window_refs[j][0] == p_idx:
-                    j += 1
-                seg_tok_end = tok_start + j
+            def _build_segments(
+                t_start: int, t_end: int
+            ) -> list[tuple[ParagraphRecord, int, int, str]]:
+                window_refs = token_refs[t_start:t_end]
+                segs: list[tuple[ParagraphRecord, int, int, str]] = []
+                i = 0
+                while i < len(window_refs):
+                    p_idx = window_refs[i][0]
+                    para = non_empty_paras[p_idx]
+                    p_tok_start, p_tok_end = para_token_bounds[p_idx]
+                    seg_tok_start = t_start + i
+                    j = i
+                    while j < len(window_refs) and window_refs[j][0] == p_idx:
+                        j += 1
+                    seg_tok_end = t_start + j
 
-                cs = 0 if seg_tok_start == p_tok_start else window_refs[i][1]
-                ce = len(para.text) if seg_tok_end == p_tok_end else window_refs[j - 1][2]
-                segments.append((para, cs, ce, para.text[cs:ce]))
-                i = j
+                    cs = 0 if seg_tok_start == p_tok_start else window_refs[i][1]
+                    ce = len(para.text) if seg_tok_end == p_tok_end else window_refs[j - 1][2]
+                    segs.append((para, cs, ce, para.text[cs:ce]))
+                    i = j
+                return segs
 
+            segments = _build_segments(tok_start, tok_end)
             chunk = assemble_chunk_record(
                 paper_id=paper.paper_id,
                 strategy=self.config.strategy,
@@ -100,11 +102,29 @@ class FixedSizeChunker(BaseChunker):
                 tokenizer=self.tokenizer,
                 chunking_version=self.config.chunking_version,
             )
+            # WordPiece re-tokenization across joined `\n\n` paragraph boundaries can occasionally
+            # add 1-2 tokens relative to isolated paragraph counts. Shrink the window end while
+            # strictly preserving forward progress and full source coverage.
+            while chunk.token_count > target and (tok_end - tok_start) > 1:
+                tok_end -= 1
+                segments = _build_segments(tok_start, tok_end)
+                chunk = assemble_chunk_record(
+                    paper_id=paper.paper_id,
+                    strategy=self.config.strategy,
+                    config_hash=self.config_hash,
+                    source_doc_hash=doc_hash,
+                    chunk_order=chunk_order,
+                    spans_with_text=segments,
+                    tokenizer=self.tokenizer,
+                    chunking_version=self.config.chunking_version,
+                )
+
             chunks.append(chunk)
             chunk_order += 1
 
             if tok_end >= n_tokens:
                 break
-            tok_start += step
+            next_start = tok_end - self.config.overlap_tokens
+            tok_start = max(tok_start + 1, next_start)
 
         return chunks
