@@ -1,0 +1,61 @@
+# BenchQA LLM Provider Configuration (Free Tier Only)
+# IMPORTANT:
+# - Never commit API keys here. Keys are read from .env using `api_key_env`.
+# - Model IDs and rate limits change frequently on free tiers.
+#   Verify exact live model availability and project quotas before Phase 2 runs:
+#     Gemini: https://aistudio.google.com/ (Rate Limits dashboard)
+#     Groq:   https://console.groq.com/docs/rate-limits & GET /openai/v1/models
+# - No silent fallback/model switching is permitted during controlled experiments.
+
+generator:
+  provider: google_genai
+  sdk: google-genai           # Official SDK (replaces deprecated google-generativeai)
+  api_key_env: GEMINI_API_KEY
+  # Candidate free-tier model; MUST be verified in Google AI Studio prior to running.
+  # Note: gemini-2.5-flash is deprecated/auto-routed and gemini-2.5-flash-lite is restricted for new projects.
+  model: gemini-3.5-flash-lite
+  verify_model_before_run: true
+  allow_fallback: false
+  temperature: 0.0
+  max_output_tokens: 512
+  prompt_version: qa_grounded_v1
+  rate_limits:
+    # Conservative initial client-side pacing; tune to match exact AI Studio dashboard limits.
+    requests_per_minute: 10
+    requests_per_day: 250
+    tokens_per_minute: 200000
+  retries:
+    max_attempts: 4
+    initial_backoff_seconds: 2.0
+    max_backoff_seconds: 60.0
+    retry_http_codes: [429, 500, 502, 503, 504]
+
+judge:
+  provider: groq
+  sdk: groq                   # Independent provider/model family from generator
+  base_url: https://api.groq.com/openai/v1
+  api_key_env: GROQ_API_KEY
+  # Candidate free-tier open-weight model; MUST be verified via GET /openai/v1/models prior to running.
+  # Note: llama-3.3-70b-versatile and llama-3.1-8b-instant moved to enterprise/contact-sales on Groq.
+  model: openai/gpt-oss-20b
+  alternative_candidates:
+    - qwen/qwen3.8-27b
+    - openai/gpt-oss-120b
+  verify_model_before_run: true
+  allow_fallback: false
+  temperature: 0.0
+  max_output_tokens: 512
+  response_format: json_object
+  prompt_version: faithfulness_judge_v1
+  rate_limits:
+    # Conservative pacing reflecting typical Groq free-tier caps (~10 RPM, ~100 RPD, ~8K TPM).
+    # Confirm exact org-wide quotas at https://console.groq.com/ before Phase 2.
+    requests_per_minute: 8
+    requests_per_day: 90
+    tokens_per_minute: 7000
+    tokens_per_day: 180000
+  retries:
+    max_attempts: 4
+    initial_backoff_seconds: 3.0
+    max_backoff_seconds: 90.0
+    retry_http_codes: [429, 500, 502, 503, 504]

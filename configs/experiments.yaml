@@ -1,0 +1,94 @@
+# BenchQA Module 2 — Controlled Single-Factor Experiment Matrix
+# Hold corpus, frozen eval set, retrieval scope, seed, and generator constant.
+# Vary exactly ONE factor per study group relative to the baseline config.
+
+baseline:
+  chunking: section_aware
+  chunk_params:
+    target_tokens: 256
+    max_tokens: 400
+    overlap_tokens: 32
+    respect_section_boundaries: true
+  retrieval: hybrid
+  hybrid_params:
+    fusion: rrf               # Reciprocal Rank Fusion
+    rrf_k: 60
+    sparse_weight: 0.5
+    dense_weight: 0.5
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  top_k: 5
+
+studies:
+  chunking_ablation:
+    varied_factor: chunking
+    description: "Compare fixed-size, semantic, and section-aware chunking with matched budgets."
+    variants:
+      - name: chunk_fixed_size
+        chunking: fixed_size
+        chunk_params:
+          chunk_tokens: 256
+          overlap_tokens: 32
+      - name: chunk_semantic
+        chunking: semantic
+        chunk_params:
+          target_tokens: 256
+          max_tokens: 400
+          similarity_percentile: 25
+      - name: chunk_section_aware
+        chunking: section_aware
+        chunk_params:
+          target_tokens: 256
+          max_tokens: 400
+          overlap_tokens: 32
+          respect_section_boundaries: true
+
+  retrieval_ablation:
+    varied_factor: retrieval
+    description: "Compare sparse BM25, dense FAISS CPU, and hybrid RRF retrieval."
+    variants:
+      - name: ret_bm25
+        retrieval: bm25
+        bm25_params:
+          k1: 1.5
+          b: 0.75
+      - name: ret_dense
+        retrieval: dense
+      - name: ret_hybrid_rrf
+        retrieval: hybrid
+        hybrid_params:
+          fusion: rrf
+          rrf_k: 60
+          sparse_weight: 0.5
+          dense_weight: 0.5
+
+  embedding_ablation:
+    varied_factor: embedding_model
+    description: "Compare lightweight CPU-friendly open-source embedding models."
+    # Verify exact model availability & license before downloading in Phase 2.
+    variants:
+      - name: emb_minilm_l6_v2
+        embedding_model: sentence-transformers/all-MiniLM-L6-v2
+      - name: emb_bge_small_en_v1_5
+        embedding_model: BAAI/bge-small-en-v1.5
+      - name: emb_gte_small
+        embedding_model: thenlper/gte-small
+
+  topk_ablation:
+    varied_factor: top_k
+    description: "Vary Top-K retrieved chunks while keeping chunker, retriever, and generator fixed."
+    variants:
+      - name: topk_3
+        top_k: 3
+      - name: topk_5
+        top_k: 5
+      - name: topk_8
+        top_k: 8
+      - name: topk_10
+        top_k: 10
+
+execution:
+  resume_enabled: true
+  abort_on_model_mismatch: true
+  abort_on_config_drift: true
+  save_per_question_traces: true
+  llm_eval_subset_file: null  # Optional fixed stratified subset manifest if free-tier RPD caps require it

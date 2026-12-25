@@ -1,0 +1,88 @@
+# BenchQA — Benchmarking Retrieval for Scientific-Paper QA
+
+**BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
+
+> **Project Status:** Phase 0 (Foundation & Architecture) complete. No datasets, embedding models, or external API calls have been run yet.
+
+## Research Modules
+
+1. **Module 1 — Corpus & Evaluation Framework:** Load real `allenai/qasper` data, construct a fixed 150–200 paper English NLP corpus with preserved human-authored questions, reference answers, and gold supporting evidence, freeze a reproducible dev/eval split, implement Recall@K, MRR, Exact Match, and token-level F1, and establish a human-validated LLM-as-judge faithfulness protocol.
+2. **Module 2 — Controlled Retrieval Study:** Compare fixed-size, semantic, and section-aware chunking; sparse BM25, dense vector search (FAISS CPU), and hybrid retrieval; multiple configurable CPU embedding models; and configurable Top-K values — varying one experimental factor at a time against a fixed corpus, question set, and generator.
+3. **Module 3 — Analysis, Guidance & Dashboard:** Rank configurations from genuine measured runs, analyze the retrieval-to-answer correctness gap, report human–LLM judge agreement, derive evidence-based recommendations, expose results through a FastAPI + React/Vite/Recharts dashboard, and prepare for public release.
+
+## Environment
+
+| Tool | Verified Version | Notes |
+| --- | --- | --- |
+| OS | Windows 10/11 (64-bit, build 26300) | Windows PowerShell 5.1 |
+| Python | `3.11.9` | Existing `.venv\Scripts\python.exe` |
+| pip | `26.3.1` | Do not recreate `.venv` |
+| Node.js | `24.19.0` | For Phase 3 frontend |
+| npm | `11.17.0` | For Phase 3 frontend |
+| Git | `2.53.0.windows.2` | Local repo initialized in Phase 0 |
+
+## Repository Structure
+
+```text
+scientific_paper_qa/
+├── .env.example              # Environment variable template (no real secrets)
+├── .gitignore                # Excludes .venv, .env, caches, datasets, weights, artifacts
+├── AGENTS.md                 # Engineering rules & operational constraints for AI/human contributors
+├── ARCHITECTURE.md           # System architecture, data flow, leakage prevention, storage schema
+├── IMPLEMENTATION_PLAN.md    # Phased roadmap with gates, risks, and approval checkpoints
+├── PROJECT_SPEC.md           # Formal research spec, metrics, datasets, and non-functional rules
+├── README.md                 # Project overview (this file)
+├── pyproject.toml            # Packaging metadata, pytest/ruff configuration, Python 3.11 target
+├── requirements.txt          # CPU-only, Windows-compatible proposed dependency set
+├── configs/
+│   ├── base.yaml             # Paths, logging, seeds, caching, runtime defaults
+│   ├── benchmark.yaml        # QASPER corpus sizing, split rules, gold evidence policy
+│   ├── experiments.yaml      # Controlled single-factor study matrix
+│   └── providers.yaml        # Configurable Gemini (generator) & Groq (judge) adapters + quotas
+├── docs/
+│   └── README.md             # Index of research protocols & future release documentation
+├── src/benchqa/
+│   ├── ingestion/            # QASPER Parquet loading & schema normalization
+│   ├── corpus/               # Fixed 150–200 paper corpus builder & metadata store
+│   ├── benchmark/            # Dev/frozen benchmark splits, evidence mappings, manifests
+│   ├── chunking/             # Fixed-size, semantic, and section-aware chunkers
+│   ├── embeddings/           # Sentence Transformers (CPU) wrapper + persistent vector cache
+│   ├── retrieval/            # BM25, FAISS CPU dense, and hybrid retrievers
+│   ├── generation/           # Google Gemini API adapter with cache, rate limiter, retries
+│   ├── evaluation/           # Recall@K, MRR, EM, token F1, Groq LLM-as-judge faithfulness
+│   ├── validation/           # Human annotation sampling & inter-annotator / judge agreement
+│   ├── experiments/          # Controlled single-factor runner, SQLite tracking, resumability
+│   ├── analysis/             # Ranking, error/gap analysis, stats, recommendations
+│   └── api/                  # FastAPI backend serving verified experiment artifacts
+├── frontend/
+│   └── README.md             # Planned React + Vite + Tailwind CSS + Recharts dashboard
+└── tests/                    # Automated test suite (isolated mocks permitted only here)
+```
+
+## Key Documents
+
+- [PROJECT_SPEC.md](PROJECT_SPEC.md) — research goals, dataset contract, metrics, strict rules.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — component responsibilities, data/leakage boundaries, caching, DB schema.
+- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — phased delivery plan and Phase 0 → Phase 1 approval gate.
+- [AGENTS.md](AGENTS.md) — mandatory guardrails for coding agents and contributors.
+- [docs/README.md](docs/README.md) — documentation roadmap.
+
+## Setup (Planned for Phase 1 — Not Executed in Phase 0)
+
+```powershell
+# Use the existing virtual environment (do not recreate)
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+# Populate GEMINI_API_KEY and GROQ_API_KEY in .env before Phase 2/judge runs
+```
+
+## Security & Research Integrity
+
+- API keys belong exclusively in `.env` (gitignored) and are never logged, committed, or sent to the frontend.
+- Gold supporting evidence and reference answers are strictly isolated from retrieval and answer generation.
+- No hardcoded data, fabricated API responses, or simulated metrics are permitted in production code or the dashboard.
+- Development data is kept strictly separate from the frozen evaluation benchmark.
+
+## License
+
+To be finalized during Phase 3 public release preparation (MIT or Apache-2.0 recommended; QASPER retains its original license and attribution).

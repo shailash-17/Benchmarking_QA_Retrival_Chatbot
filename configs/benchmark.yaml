@@ -1,0 +1,51 @@
+# BenchQA Module 1 — Corpus & Frozen Benchmark Configuration
+# Values are initial design parameters; nothing is downloaded during Phase 0.
+
+dataset:
+  name: allenai/qasper
+  # Use native Parquet backend (required for Hugging Face datasets 3.x / 4.x;
+  # legacy qasper.py loading script is deprecated and unsupported).
+  format: parquet
+  revision: null              # Pin exact Hub commit SHA during Phase 1 build
+  source_splits:
+    - train
+    - validation
+  language: en
+  domain: nlp_research_papers
+
+corpus:
+  target_paper_count: 180     # Within required 150-200 paper range
+  min_papers: 150
+  max_papers: 200
+  sampling_seed: 42
+  require_abstract: true
+  require_full_text: true
+  require_gold_evidence: true
+
+splits:
+  # Paper-level splitting prevents same-paper leakage between dev and frozen eval.
+  unit: paper
+  dev_fraction: 0.20          # ~36 papers for debugging, prompts & pilot calibration
+  eval_fraction: 0.80         # ~144 papers for frozen benchmark evaluation
+  stratify_by: answer_type_presence
+  freeze_manifest: true
+  manifest_filename: benchmark_manifest.json
+
+question_policy:
+  preserve_all_answer_types:
+    - extractive
+    - abstractive
+    - yes_no
+    - unanswerable
+  primary_eval_filter: answerable_with_evidence
+  report_unanswerable_separately: true
+
+retrieval_scope:
+  # Options: "within_paper" (standard QASPER setting) or "cross_paper" (corpus-wide index)
+  # Locked per benchmark build; never compare runs across different scopes.
+  default: within_paper
+
+evidence_matching:
+  primary_method: paragraph_id_overlap
+  secondary_method: normalized_text_overlap
+  secondary_overlap_threshold: 0.50

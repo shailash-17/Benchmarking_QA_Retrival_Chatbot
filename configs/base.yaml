@@ -1,0 +1,40 @@
+# BenchQA base runtime configuration
+# No secrets belong in YAML files; API keys are read from .env at runtime.
+
+project:
+  name: benchqa
+  version: "0.1.0"
+  environment: development
+
+seed: 42
+
+paths:
+  data_dir: data
+  raw_data_dir: data/raw
+  processed_data_dir: data/processed
+  benchmark_dir: data/benchmark
+  db_path: data/benchqa.db
+  cache_dir: cache
+  embedding_cache_dir: cache/embeddings
+  index_cache_dir: cache/indexes
+  artifacts_dir: artifacts
+  logs_dir: logs
+
+runtime:
+  device: cpu                 # Strict CPU-only execution policy
+  num_workers: 1
+  deterministic: true
+  log_level: INFO
+  redact_secrets_in_logs: true
+
+caching:
+  enable_embedding_cache: true
+  enable_index_cache: true
+  enable_llm_cache: true
+
+api:
+  host: "127.0.0.1"
+  port: 8000
+  cors_origins:
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"
