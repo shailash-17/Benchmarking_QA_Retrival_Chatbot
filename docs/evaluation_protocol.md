@@ -171,3 +171,17 @@ family (`groq`, `openai/gpt-oss-120b`, `faithfulness_judge_v1`, `faithfulness_ru
     and separate abstention-appropriateness agreement. Degenerate denominators return
     `defined=False, value=None` rather than fabricated values.
   - Small development pilots (`n <= 24`) do not establish general judge reliability.
+
+## 11. Supplementary Normalized Yes/No Diagnostic (Phase 6.1)
+
+Official Phase 1 `Exact Match` and `Token F1` (Section 5) remain **unchanged**. For exploratory
+diagnostics on `yes_no` questions whose human reference annotations unambiguously agree on `yes`
+or `no`, `src/benchqa/experiments/g1_comparison.py` additionally reports *separately*:
+
+- **Exact yes/no accuracy:** normalized output stripped of trailing `.`/`!` equals the reference
+  `yes` or `no` token.
+- **Leading yes/no accuracy:** first regex word token (`^\s*(yes|no)\b`, case-insensitive) matches
+  the reference `yes` or `no` token.
+
+Ambiguous cross-annotator `yes`/`no` references are skipped and counted explicitly. Abstentions
+remain distinct from wrong answers via both all-`yes_no` and substantive-only denominators.

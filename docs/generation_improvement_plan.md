@@ -1,7 +1,22 @@
 # BenchQA — Development-Only Generation-Quality Improvement Plan
 
-> **Status:** Planning document only. **No additional Gemini API requests were executed in Phase 6.**  
+> **Status:** **G1 complete (`dev` only); G2–G5 NOT executed.** **No G2–G5 Gemini requests executed.**  
 > **Baseline preserved:** `qa_grounded_v1` (`artifacts/generation_pilot_dev/`, `gemini-3.5-flash-lite`, `fixed_size v1.1.0`, `minilm_l6_v2`, dense FAISS `K=5`, `max_input_context_tokens=4096`).
+
+## 0. Completed G1 Measured Results (`qa_grounded_v1` vs. `qa_concise_v2`, `n = 24` `dev`)
+
+| Metric | G0 (`qa_grounded_v1`) | G1 (`qa_concise_v2`) | Δ (G1 − G0) |
+| --- | :---: | :---: | :---: |
+| Exact Match (`n=20`) | `0.0000` | `0.1000` | `+0.1000` (95% CI `[0.0000, +0.2632]`) |
+| Token F1 (`n=20`) | `0.1275` | `0.2493` | `+0.1217` (95% CI `[-0.0175, +0.3089]`) |
+| Mean answer words (substantive) | `42.82` (`n=11`) | `20.00` (`n=14`) | `-21.50` paired (`n=10`, CI `[-28.67, -15.40]`) |
+| Answerable abstention (`n=20`) | `10/20` (`50%`) | `7/20` (`35%`) | `-15 pp` |
+| Unanswerable abstention (`n=4`) | `3/4` (`75%`) | `3/4` (`75%`) | `0 pp` |
+| Citation validity (substantive) | `11/11` (`100%`) | `12/14` (`85.71%`) | `-14.29 pp` |
+| Judge faithfulness (substantive) | `2.0000` (`11/11`) | `1.4286` (`10/14` sup, `4/14` unsup) | `-0.4000` paired (`n=10`) |
+| Supported coverage (all `24`) | `11/24` (`45.83%`) | `10/24` (`41.67%`) | `-4.17 pp` |
+
+**Key takeaway:** Concise formatting halved verbosity and doubled lexical F1, **but** pushed the model to emit forced bare `"No"` answers / unsupported claims on `4` items and cite invalid chunk IDs on `2` items. Do **not** blindly optimize EM/F1 without faithfulness & citation checks. Human validation remains **PENDING**.
 
 ## 1. Motivation from Phase 5 Pilot Observations
 

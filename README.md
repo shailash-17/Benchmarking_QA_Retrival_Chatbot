@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** Phase 6 (Independent Groq Faithfulness Judge & Blind Human Validation Workflow) implemented. Official `groq` integration (`openai/gpt-oss-120b`, `faithfulness_rubric_v1`, `faithfulness_judge_v1`) with strict anti-leakage `JudgeInput`, separate SQLite `judge_cache`, RPM/TPM/RPD/TPD pacing, corrected Phase 5 v1.1 reporting, blind CSV/JSON human annotation worksheet export, validated import, and agreement metrics are complete. Human validation remains **pending genuine annotator submissions**. Frozen `eval` split (144 papers, 470 questions) remains untouched. No frontend code exists yet.
+> **Project Status:** Phase 6.1 (Controlled G1 Concise Formatting Experiment on `dev`) complete. Paired evaluation of `qa_grounded_v1` (G0) vs. `qa_concise_v2` (G1) across identical 24-question `dev` contexts (`gemini-3.5-flash-lite` + independent `openai/gpt-oss-120b` Groq judge) completed within approved budgets (`$0.00`). Human validation remains **pending genuine independent annotator submissions**. Frozen `eval` split (144 papers, 470 questions) remains untouched. No frontend code exists yet.
 
 ## Research Modules
 

@@ -40,14 +40,22 @@ from benchqa.schemas import GoldReference, QuestionInput
 def load_cached_generation_results(
     db_path: Path,
     question_ids: Sequence[str],
+    prompt_version: str | None = None,
 ) -> dict[str, GenerationResult]:
-    """Load exact cached successful Phase 5 `GenerationResult` entries from SQLite."""
+    """Load exact cached successful `GenerationResult` entries from SQLite."""
     conn: sqlite3.Connection = connect_db(db_path)
     try:
         wanted = set(question_ids)
-        rows = conn.execute(
-            "SELECT question_id, result_json FROM generation_cache ORDER BY created_at"
-        ).fetchall()
+        if prompt_version is not None:
+            rows = conn.execute(
+                "SELECT question_id, result_json FROM generation_cache "
+                "WHERE prompt_version = ? ORDER BY created_at",
+                (prompt_version,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT question_id, result_json FROM generation_cache ORDER BY created_at"
+            ).fetchall()
         out: dict[str, GenerationResult] = {}
         for r in rows:
             qid = str(r["question_id"])
@@ -55,7 +63,10 @@ def load_cached_generation_results(
                 out[qid] = GenerationResult.model_validate_json(r["result_json"])
         missing = sorted(wanted - set(out.keys()))
         if missing:
-            raise ValueError(f"Missing cached Phase 5 generation entries for: {missing}")
+            raise ValueError(
+                f"Missing cached generation entries (prompt_version={prompt_version}) "
+                f"for: {missing}"
+            )
         return out
     finally:
         conn.close()

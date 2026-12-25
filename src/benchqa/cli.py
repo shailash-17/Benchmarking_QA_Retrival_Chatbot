@@ -1214,6 +1214,10 @@ def cmd_run_pilot(args: argparse.Namespace) -> int:
 
     if args.max_requests is not None:
         gen_cfg = gen_cfg.model_copy(update={"max_total_requests_budget": int(args.max_requests)})
+    if getattr(args, "prompt_version", None):
+        gen_cfg = gen_cfg.model_copy(update={"prompt_version": str(args.prompt_version)})
+    if getattr(args, "rpd_limit", None) is not None:
+        gen_cfg = gen_cfg.model_copy(update={"requests_per_day": int(args.rpd_limit)})
 
     selected, gold_by_qid, chunks_by_qid, ret_meta_by_qid, chunks_by_id, para_lens, paths = (
         _load_pilot_inputs(root, pilot_cfg)
@@ -1328,7 +1332,11 @@ def _load_judge_pilot_inputs(root: Path, judge_pilot_cfg: dict):
                 raw_c = json.loads(line)
                 chunks_by_id[str(raw_c["chunk_id"])] = raw_c
 
-    gen_results = load_cached_generation_results(paths["db_path"], selected_qids)
+    gen_results = load_cached_generation_results(
+        paths["db_path"],
+        selected_qids,
+        prompt_version=str(gen_summary["prompt_version"]),
+    )
     judge_inputs = build_judge_inputs_from_cached_generations(
         selected_qs, gen_results, chunks_by_id
     )
@@ -1443,6 +1451,12 @@ def cmd_run_judge(args: argparse.Namespace) -> int:
 
     if args.max_requests is not None:
         j_cfg = j_cfg.model_copy(update={"max_total_requests_budget": int(args.max_requests)})
+    if getattr(args, "rpd_limit", None) is not None:
+        j_cfg = j_cfg.model_copy(update={"requests_per_day": int(args.rpd_limit)})
+
+    if getattr(args, "source_generation_dir", None):
+        j_pilot_cfg = dict(j_pilot_cfg)
+        j_pilot_cfg["source_generation_dir"] = str(args.source_generation_dir)
 
     judge_inputs, gen_rows_by_qid, gold_by_qid, paths = _load_judge_pilot_inputs(
         root, j_pilot_cfg
@@ -1721,6 +1735,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_rp.add_argument("--smoke-one", action="store_true", help="Run a single real request first")
     p_rp.add_argument("--limit", type=int, default=None)
     p_rp.add_argument("--max-requests", type=int, default=None)
+    p_rp.add_argument("--prompt-version", default=None)
+    p_rp.add_argument("--rpd-limit", type=int, default=None)
     p_rp.add_argument("--output-dir", default=None)
     p_rp.add_argument("--no-cache", action="store_true")
     p_rp.set_defaults(func=cmd_run_pilot)
@@ -1742,6 +1758,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_rjd.add_argument("--smoke-one", action="store_true", help="Run a single real request first")
     p_rjd.add_argument("--limit", type=int, default=None)
     p_rjd.add_argument("--max-requests", type=int, default=None)
+    p_rjd.add_argument("--rpd-limit", type=int, default=None)
+    p_rjd.add_argument("--source-generation-dir", default=None)
     p_rjd.add_argument("--output-dir", default=None)
     p_rjd.add_argument("--no-cache", action="store_true")
     p_rjd.set_defaults(func=cmd_run_judge)

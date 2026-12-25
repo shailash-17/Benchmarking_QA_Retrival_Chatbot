@@ -128,6 +128,21 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
+## Phase 6.1 — Controlled G1 Concise-Formatting Experiment (Complete — `dev` Only)
+
+**Goal:** Test single-factor prompt formatting (`qa_grounded_v1` → `qa_concise_v2`) on the exact 24 original `dev` pilot questions with identical supplied contexts, unchanged abstention rule, and independent Groq faithfulness judging.
+
+**Completed Tasks:**
+- [x] Security check & local Phase 6 baseline commit (`f794924`).
+- [x] Audited G0 EM/F1 metrics on genuine cached answers and added supplementary normalized `yes_no` metric separately.
+- [x] Added `qa_concise_v2` (`5c272d618f02e9edcbfcafbab76eaa35a24652cb4d6f165f3cdd5287754cc266`) changing ONLY Rule 2 formatting instructions (`qa_grounded_v1` preserved verbatim).
+- [x] Verified `24/24` byte-identical `context_content_hash` and chunk IDs across G0 and G1.
+- [x] Executed live Gemini G1 (`26/30` additional attempts incl. 1 smoke, `24/24` success) and unchanged Groq judge (`15/30` additional attempts, `9` cache hits, `24/24` success).
+- [x] Computed paired bootstrap comparison (`artifacts/g1_comparison_dev/`) and preserved original Phase 5/6 artifacts and blind human worksheets untouched.
+- [ ] **Pending user input:** Genuine human annotations remain pending.
+
+---
+
 ## Phase 7 — Controlled Experiments & Final Frozen Evaluation (Planned — Awaiting Approval)
 
 **Planned Tasks:**
