@@ -48,23 +48,39 @@ generator:
 
 judge:
   provider: groq
-  sdk: groq                   # Independent provider/model family (deferred to Phase 6)
+  sdk: groq
   base_url: https://api.groq.com/openai/v1
   api_key_env: GROQ_API_KEY
-  model: null                 # MUST be verified against live Groq account before Phase 6
+  # Verified live via client.models.list() on 2026-12-26 (context: 131,072; active=True).
+  # Independent provider/model family from Google Gemini (OpenAI GPT-OSS served on Groq).
+  # Note: llama-3.3-70b-versatile and llama-3.1-8b-instant were not returned on this account.
+  # Verify exact org limits at Groq Console > Settings > Limits (typical free tier ~8,000 TPM).
+  model: openai/gpt-oss-120b
   verify_model_before_run: true
   allow_fallback: false
   temperature: 0.0
-  max_output_tokens: 512
+  max_output_tokens: 1024
+  reasoning_effort: low
   response_format: json_object
+  rubric_version: faithfulness_rubric_v1
   prompt_version: faithfulness_judge_v1
+  response_schema_version: "1.0.0"
   rate_limits:
-    requests_per_minute: null
-    requests_per_day: null
-    tokens_per_minute: null
-    tokens_per_day: null
+    # Conservative sequential pacing safely under ~8,000 TPM free-tier limit.
+    # Each pilot prompt + output is ~2,100–2,600 tokens; <= 3 RPM avoids HTTP 429s.
+    requests_per_minute: 3
+    requests_per_day: 30
+    tokens_per_minute: 7000
+    tokens_per_day: 180000
   retries:
-    max_attempts: 4
-    initial_backoff_seconds: 3.0
+    max_attempts: 3
+    initial_backoff_seconds: 5.0
     max_backoff_seconds: 90.0
+    timeout_seconds: 60.0
     retry_http_codes: [429, 500, 502, 503, 504]
+  pilot:
+    split: dev
+    source_generation_dir: artifacts/generation_pilot_dev
+    chunk_summary_file: artifacts/chunking_dev_v1_1/fixed_size_ff430234_summary.json
+    max_total_requests_budget: 30
+    output_dir: artifacts/judge_pilot_dev

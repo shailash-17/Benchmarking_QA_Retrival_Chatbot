@@ -110,7 +110,25 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 6 — Independent Groq Faithfulness Judge, Human Validation & Controlled Study (Planned — Awaiting Approval)
+## Phase 6 — Independent Groq Faithfulness Judge & Human Validation (Implementation Complete; Human Labels Pending)
+
+**Goal:** Implement an independent Groq faithfulness judge (`openai/gpt-oss-120b`), correct Phase 5 reporting inconsistencies in a versioned v1.1 report without modifying original artifacts, evaluate the exact 24 cached Phase 5 `dev` answers, and provide a strictly blind human-annotation export/import and agreement pipeline — without touching `frozen_eval` or regenerating Gemini answers.
+
+**Completed Tasks:**
+- [x] Security & baseline verification (`.env` gitignored, `.env.example` empty placeholders, Phase 5 committed locally as `8b62f25`, frozen benchmark hash verified).
+- [x] Corrected Phase 5 reporting inconsistencies in `src/benchqa/generation/{schemas,provider,pilot}.py` and produced versioned report `artifacts/generation_pilot_dev_v1_1_report/` (0 Gemini calls; original `artifacts/generation_pilot_dev/` preserved untouched).
+- [x] Verified live Groq models via `client.models.list()` (`openai/gpt-oss-120b` active, 131K context; `llama-3.3-70b-versatile` and `llama-3.1-8b-instant` not available on account).
+- [x] Installed official `groq 1.7.0` SDK (`pip check` clean).
+- [x] Implemented `src/benchqa/evaluation/{judge_schemas,judge_prompts,judge_cache,judge_provider,judge_runner}.py` with strict `JudgeInput` (`extra="forbid"`), separate SQLite `judge_cache`, RPM/TPM/RPD/TPD pacing (`3 RPM`, `7,000 TPM`, `30 RPD`), and post-hoc exploratory retrieval-to-faithfulness join.
+- [x] Implemented `src/benchqa/validation/{schemas,worksheet,importer,agreement}.py`, exported blind 24-item worksheets (`artifacts/human_validation/blind_worksheet.{csv,json}`), and authored `docs/annotation_guidelines.md`.
+- [x] Authored development-only generation-quality improvement plan (`docs/generation_improvement_plan.md`).
+- [ ] **Pending user input:** Genuine independent human annotations (at least 2 annotators recommended) imported and evaluated via `import-annotations` and `compute-agreement`.
+
+**Gate 6 → 7:** User completes genuine human annotation on `blind_worksheet.csv`/`.json`, reviews human–human and human–judge agreement metrics, and approves Phase 7 controlled experiments (`dev` tuning followed by locked `frozen_eval` protocol).
+
+---
+
+## Phase 7 — Controlled Experiments & Final Frozen Evaluation (Planned — Awaiting Approval)
 
 **Planned Tasks:**
 1. **Retrieval dependencies (CPU-only):** Install `faiss-cpu` and `rank-bm25` (`pip install -e ".[retrieval]"`).

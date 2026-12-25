@@ -109,6 +109,7 @@ class TokenUsage(BaseModel):
     model_config = ConfigDict(extra="forbid")
     input_tokens: int | None = None
     output_tokens: int | None = None
+    thoughts_tokens: int | None = None
     total_tokens: int | None = None
 
 
@@ -148,9 +149,15 @@ class GenerationResult(BaseModel):
     reference_prompt_tokens: int = 0
     provider_usage: TokenUsage = Field(default_factory=TokenUsage)
     attempts_used: int = 0
+    historical_attempts_used: int = 0
+    live_attempts_in_run: int = 0
     api_latency_ms: float | None = None
+    original_api_latency_ms: float | None = None
+    cache_lookup_latency_ms: float | None = None
     retrieval_latency_ms: float | None = None
     total_latency_ms: float | None = None
+    complete_live_latency_ms: float | None = None
+    complete_cached_latency_ms: float | None = None
     raw_response_text: str | None = None
     error_type: str | None = None
     error_message: str | None = None

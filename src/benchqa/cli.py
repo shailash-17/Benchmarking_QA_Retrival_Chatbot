@@ -1258,8 +1258,305 @@ def cmd_api_usage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_judge_config_from_yaml(root: Path):
+    from benchqa.config import load_yaml
+    from benchqa.evaluation.judge_schemas import JudgeConfig
+
+    raw = load_yaml(root / "configs" / "providers.yaml")
+    jdg = raw.get("judge", {})
+    rl = jdg.get("rate_limits", {})
+    rt = jdg.get("retries", {})
+    pilot = jdg.get("pilot", {})
+    if not jdg.get("model"):
+        raise ValueError("judge.model is not configured in configs/providers.yaml.")
+    return (
+        JudgeConfig(
+            provider=jdg.get("provider", "groq"),
+            api_key_env=jdg.get("api_key_env", "GROQ_API_KEY"),
+            base_url=str(jdg.get("base_url", "https://api.groq.com/openai/v1")),
+            model=str(jdg["model"]),
+            allow_fallback=bool(jdg.get("allow_fallback", False)),
+            temperature=float(jdg.get("temperature", 0.0)),
+            max_output_tokens=int(jdg.get("max_output_tokens", 1024)),
+            reasoning_effort=jdg.get("reasoning_effort"),
+            response_format=str(jdg.get("response_format", "json_object")),  # type: ignore[arg-type]
+            rubric_version=str(jdg.get("rubric_version", "faithfulness_rubric_v1")),
+            prompt_version=str(jdg.get("prompt_version", "faithfulness_judge_v1")),
+            response_schema_version=str(jdg.get("response_schema_version", "1.0.0")),
+            requests_per_minute=int(rl.get("requests_per_minute") or 3),
+            requests_per_day=int(rl.get("requests_per_day") or 30),
+            tokens_per_minute=int(rl.get("tokens_per_minute") or 7000),
+            tokens_per_day=int(rl.get("tokens_per_day") or 180000),
+            max_attempts=int(rt.get("max_attempts", 3)),
+            initial_backoff_seconds=float(rt.get("initial_backoff_seconds", 5.0)),
+            max_backoff_seconds=float(rt.get("max_backoff_seconds", 90.0)),
+            timeout_seconds=float(rt.get("timeout_seconds", 60.0)),
+            max_total_requests_budget=int(pilot.get("max_total_requests_budget", 30)),
+        ),
+        pilot,
+    )
+
+
+def _load_judge_pilot_inputs(root: Path, judge_pilot_cfg: dict):
+    from benchqa.evaluation.judge_runner import (
+        build_judge_inputs_from_cached_generations,
+        load_cached_generation_results,
+    )
+
+    base_cfg = load_base_config(repo_root=root)
+    bmk_cfg = load_benchmark_config(repo_root=root)
+    paths = base_cfg.paths.resolve(root)
+    bmk_dir = paths["benchmark_dir"] / bmk_cfg.benchmark_id
+
+    src_gen_dir = root / judge_pilot_cfg.get(
+        "source_generation_dir", "artifacts/generation_pilot_dev"
+    )
+    gen_summary = json.loads((src_gen_dir / "pilot_summary.json").read_text(encoding="utf-8"))
+    selected_qids = list(gen_summary["selected_question_ids"])
+
+    all_qs, gold_by_qid = _load_split_questions_and_gold(bmk_dir, split="dev")
+    q_map = {q.question_id: q for q in all_qs}
+    selected_qs = [q_map[qid] for qid in selected_qids]
+
+    chunk_summary = json.loads(
+        (root / judge_pilot_cfg["chunk_summary_file"]).read_text(encoding="utf-8")
+    )
+    chunks_by_id: dict[str, dict[str, object]] = {}
+    with Path(chunk_summary["output_chunks_file"]).open("r", encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                raw_c = json.loads(line)
+                chunks_by_id[str(raw_c["chunk_id"])] = raw_c
+
+    gen_results = load_cached_generation_results(paths["db_path"], selected_qids)
+    judge_inputs = build_judge_inputs_from_cached_generations(
+        selected_qs, gen_results, chunks_by_id
+    )
+
+    gen_rows_by_qid: dict[str, dict[str, object]] = {}
+    per_q_gen = src_gen_dir / "pilot_per_question.jsonl"
+    if per_q_gen.is_file():
+        with per_q_gen.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                if line.strip():
+                    r = json.loads(line)
+                    gen_rows_by_qid[str(r["question_id"])] = r
+
+    return judge_inputs, gen_rows_by_qid, gold_by_qid, paths
+
+
+def cmd_check_groq(_args: argparse.Namespace) -> int:
+    from benchqa.evaluation.judge_provider import GroqJudgeProvider
+    from benchqa.generation.provider import load_api_key
+    from benchqa.generation.redaction import redact_secrets
+
+    root = find_repo_root()
+    j_cfg, _ = _load_judge_config_from_yaml(root)
+    api_key = load_api_key(j_cfg.api_key_env, str(root / ".env"))
+    if not api_key:
+        print(
+            json.dumps(
+                {"configured": False, "env_var": j_cfg.api_key_env, "model": j_cfg.model},
+                indent=2,
+            )
+        )
+        return 1
+    try:
+        provider = GroqJudgeProvider(api_key, timeout_seconds=j_cfg.timeout_seconds)
+        models = provider.list_models()
+        match = next((m for m in models if m["id"] == j_cfg.model), None)
+        print(
+            json.dumps(
+                {
+                    "configured": True,
+                    "env_var": j_cfg.api_key_env,
+                    "model": j_cfg.model,
+                    "model_available": match is not None,
+                    "model_metadata": match,
+                    "total_active_models": len(models),
+                },
+                indent=2,
+            )
+        )
+        return 0 if match is not None else 1
+    except Exception as exc:
+        print(
+            json.dumps(
+                {
+                    "configured": True,
+                    "model_available": False,
+                    "error_type": type(exc).__name__,
+                    "error_message": redact_secrets(str(exc), [api_key]),
+                },
+                indent=2,
+            )
+        )
+        return 1
+
+
+def cmd_inspect_judge(_args: argparse.Namespace) -> int:
+    from benchqa.evaluation.judge_prompts import compute_judge_prompt_hash
+    from benchqa.evaluation.judge_schemas import VERDICT_TO_SCORE, JudgeStructuredResponse
+
+    root = find_repo_root()
+    j_cfg, j_pilot_cfg = _load_judge_config_from_yaml(root)
+    print(
+        json.dumps(
+            {
+                "judge_config": j_cfg.model_dump(mode="json"),
+                "prompt_hash": compute_judge_prompt_hash(
+                    j_cfg.prompt_version, j_cfg.rubric_version
+                ),
+                "verdict_to_score": VERDICT_TO_SCORE,
+                "response_schema": JudgeStructuredResponse.model_json_schema(),
+                "pilot_config": j_pilot_cfg,
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_estimate_judge(_args: argparse.Namespace) -> int:
+    from benchqa.evaluation.judge_runner import estimate_judge_budget
+
+    root = find_repo_root()
+    j_cfg, j_pilot_cfg = _load_judge_config_from_yaml(root)
+    judge_inputs, _, _, _ = _load_judge_pilot_inputs(root, j_pilot_cfg)
+    tok = _get_ref_tokenizer(root)
+    est = estimate_judge_budget(judge_inputs, j_cfg, tok)
+    print(json.dumps(est, indent=2))
+    return 0
+
+
+def cmd_run_judge(args: argparse.Namespace) -> int:
+    from benchqa.evaluation.judge_cache import JudgeStore
+    from benchqa.evaluation.judge_provider import GroqJudgeProvider, JudgeService
+    from benchqa.evaluation.judge_runner import run_judge_pilot
+    from benchqa.generation.provider import load_api_key
+
+    root = find_repo_root()
+    j_cfg, j_pilot_cfg = _load_judge_config_from_yaml(root)
+    api_key = load_api_key(j_cfg.api_key_env, str(root / ".env"))
+    if not api_key:
+        raise RuntimeError(f"{j_cfg.api_key_env} is not configured in .env or environment.")
+
+    if args.max_requests is not None:
+        j_cfg = j_cfg.model_copy(update={"max_total_requests_budget": int(args.max_requests)})
+
+    judge_inputs, gen_rows_by_qid, gold_by_qid, paths = _load_judge_pilot_inputs(
+        root, j_pilot_cfg
+    )
+    if args.smoke_one:
+        judge_inputs = judge_inputs[:1]
+    elif args.limit is not None:
+        judge_inputs = judge_inputs[: args.limit]
+
+    tok = _get_ref_tokenizer(root)
+    store = JudgeStore(paths["db_path"])
+    provider = GroqJudgeProvider(api_key, timeout_seconds=j_cfg.timeout_seconds)
+    service = JudgeService(j_cfg, store, provider, secret_values=[api_key])
+    out_dir = (
+        Path(args.output_dir)
+        if args.output_dir
+        else root / j_pilot_cfg.get("output_dir", "artifacts/judge_pilot_dev")
+    )
+    report = run_judge_pilot(
+        judge_inputs=judge_inputs,
+        judge_service=service,
+        ref_tokenizer=tok,
+        output_dir=out_dir,
+        gen_pilot_rows_by_qid=gen_rows_by_qid,
+        gold_by_qid=gold_by_qid,
+        use_cache=not args.no_cache,
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_judge_usage(_args: argparse.Namespace) -> int:
+    from benchqa.evaluation.judge_cache import JudgeStore
+
+    root = find_repo_root()
+    paths = load_base_config(repo_root=root).paths.resolve(root)
+    store = JudgeStore(paths["db_path"])
+    print(json.dumps(store.get_judge_usage_summary(provider="groq"), indent=2))
+    return 0
+
+
+def cmd_export_annotations(args: argparse.Namespace) -> int:
+    from benchqa.validation.worksheet import export_blind_worksheets
+
+    root = find_repo_root()
+    _j_cfg, j_pilot_cfg = _load_judge_config_from_yaml(root)
+    judge_inputs, _, _, _ = _load_judge_pilot_inputs(root, j_pilot_cfg)
+    out_dir = (
+        Path(args.output_dir) if args.output_dir else root / "artifacts" / "human_validation"
+    )
+    manifest = export_blind_worksheets(judge_inputs, out_dir, seed=int(args.seed))
+    print(json.dumps(manifest, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_import_annotations(args: argparse.Namespace) -> int:
+    from benchqa.validation.importer import import_human_annotations
+
+    root = find_repo_root()
+    item_map_path = (
+        Path(args.item_map)
+        if args.item_map
+        else root / "artifacts" / "human_validation" / "annotation_item_map.jsonl"
+    )
+    out_dir = (
+        Path(args.output_dir)
+        if args.output_dir
+        else root / "artifacts" / "human_validation" / "imported"
+    )
+    report = import_human_annotations(
+        input_path=Path(args.input),
+        item_map_path=item_map_path,
+        output_dir=out_dir,
+        strict=not args.no_strict,
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report["imported"] else 1
+
+
+def cmd_compute_agreement(args: argparse.Namespace) -> int:
+    from benchqa.validation.agreement import (
+        compute_human_human_agreement,
+        compute_human_judge_agreement,
+        load_annotations_jsonl,
+    )
+
+    recs_a = load_annotations_jsonl(Path(args.a))
+    if args.mode == "human-human":
+        if not args.b:
+            raise ValueError("--b is required for human-human agreement.")
+        recs_b = load_annotations_jsonl(Path(args.b))
+        report = compute_human_human_agreement(
+            recs_a, recs_b, label_a=Path(args.a).stem, label_b=Path(args.b).stem
+        )
+    else:
+        root = find_repo_root()
+        j_file = (
+            Path(args.judge_file)
+            if args.judge_file
+            else root / "artifacts" / "judge_pilot_dev" / "judge_per_question.jsonl"
+        )
+        report = compute_human_judge_agreement(
+            recs_a, j_file, human_label=Path(args.a).stem, judge_label="groq_judge"
+        )
+    if args.output:
+        Path(args.output).write_text(
+            json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-5)")
+    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-6)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect-dataset", help="Inspect QASPER Parquet splits and schema")
@@ -1431,6 +1728,48 @@ def build_parser() -> argparse.ArgumentParser:
     p_au = sub.add_parser("api-usage", help="Display SQLite API request and token usage ledger")
     p_au.add_argument("--provider", default=None)
     p_au.set_defaults(func=cmd_api_usage)
+
+    p_cgr = sub.add_parser("check-groq", help="Verify GROQ_API_KEY presence and live judge model")
+    p_cgr.set_defaults(func=cmd_check_groq)
+
+    p_ijd = sub.add_parser("inspect-judge", help="Inspect judge config, rubric, and prompt hash")
+    p_ijd.set_defaults(func=cmd_inspect_judge)
+
+    p_ejd = sub.add_parser("estimate-judge", help="Estimate judge requests and token budget")
+    p_ejd.set_defaults(func=cmd_estimate_judge)
+
+    p_rjd = sub.add_parser("run-judge", help="Run genuine Groq faithfulness judge pilot")
+    p_rjd.add_argument("--smoke-one", action="store_true", help="Run a single real request first")
+    p_rjd.add_argument("--limit", type=int, default=None)
+    p_rjd.add_argument("--max-requests", type=int, default=None)
+    p_rjd.add_argument("--output-dir", default=None)
+    p_rjd.add_argument("--no-cache", action="store_true")
+    p_rjd.set_defaults(func=cmd_run_judge)
+
+    p_ju = sub.add_parser("judge-usage", help="Display SQLite Groq judge usage ledger")
+    p_ju.set_defaults(func=cmd_judge_usage)
+
+    p_ea = sub.add_parser(
+        "export-annotations", help="Export blind randomized human-annotation worksheets"
+    )
+    p_ea.add_argument("--output-dir", default=None)
+    p_ea.add_argument("--seed", type=int, default=42)
+    p_ea.set_defaults(func=cmd_export_annotations)
+
+    p_ia = sub.add_parser("import-annotations", help="Validate and import genuine human labels")
+    p_ia.add_argument("--input", required=True)
+    p_ia.add_argument("--item-map", default=None)
+    p_ia.add_argument("--output-dir", default=None)
+    p_ia.add_argument("--no-strict", action="store_true")
+    p_ia.set_defaults(func=cmd_import_annotations)
+
+    p_ca = sub.add_parser("compute-agreement", help="Compute human-human or human-judge agreement")
+    p_ca.add_argument("--mode", choices=["human-human", "human-judge"], required=True)
+    p_ca.add_argument("--a", required=True, help="First imported annotator JSONL file")
+    p_ca.add_argument("--b", default=None, help="Second annotator JSONL (for human-human)")
+    p_ca.add_argument("--judge-file", default=None)
+    p_ca.add_argument("--output", default=None)
+    p_ca.set_defaults(func=cmd_compute_agreement)
 
     return parser
 

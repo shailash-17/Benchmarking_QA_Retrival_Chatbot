@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** Phase 5 (Genuine Gemini API Answer Generation Pilot) complete. Official `google-genai` integration (`gemini-3.5-flash-lite`, `thinking_level=MINIMAL`, structured JSON output) with SQLite caching, persistent RPM/TPM/RPD rate limiting, secret redaction, and anti-leakage `GenerationInput` boundaries has been verified on a stratified 24-question `dev` pilot (`20` answerable + `4` unanswerable). Frozen `eval` split (144 papers, 470 questions) remains untouched. No Groq judge or frontend code exists yet.
+> **Project Status:** Phase 6 (Independent Groq Faithfulness Judge & Blind Human Validation Workflow) implemented. Official `groq` integration (`openai/gpt-oss-120b`, `faithfulness_rubric_v1`, `faithfulness_judge_v1`) with strict anti-leakage `JudgeInput`, separate SQLite `judge_cache`, RPM/TPM/RPD/TPD pacing, corrected Phase 5 v1.1 reporting, blind CSV/JSON human annotation worksheet export, validated import, and agreement metrics are complete. Human validation remains **pending genuine annotator submissions**. Frozen `eval` split (144 papers, 470 questions) remains untouched. No frontend code exists yet.
 
 ## Research Modules
 
@@ -185,6 +185,39 @@ $env:HF_HUB_OFFLINE = "1"
 .venv\Scripts\benchqa.exe api-usage --provider google_genai
 .venv\Scripts\benchqa.exe run-pilot --output-dir artifacts/generation_pilot_dev_replay
 ```
+
+## Phase 6 Independent Groq Faithfulness Judge & Human Validation CLI (`dev` Only)
+
+```powershell
+# 1. Install official Groq SDK (CPU-only, reuses existing httpx/pydantic)
+.venv\Scripts\python.exe -m pip install "groq>=0.15,<2"
+.venv\Scripts\python.exe -m pip check
+
+# 2. Configure GROQ_API_KEY in local gitignored .env (never in .env.example or Git)
+.venv\Scripts\benchqa.exe check-groq
+.venv\Scripts\benchqa.exe inspect-judge
+
+# 3. Estimate judge request & token budget BEFORE calling the API
+$env:HF_HOME = "C:\Users\Shailash\Downloads\scientific_paper_qa\models\hf_cache"
+$env:HF_HUB_OFFLINE = "1"
+.venv\Scripts\benchqa.exe estimate-judge
+
+# 4. Run single smoke request, then full 24-item judge pilot (max 30 requests)
+.venv\Scripts\benchqa.exe run-judge --smoke-one --output-dir artifacts/judge_pilot_dev_smoke
+.venv\Scripts\benchqa.exe run-judge --output-dir artifacts/judge_pilot_dev
+
+# 5. Inspect Groq usage ledger & replay cached judgments (0 live API calls)
+.venv\Scripts\benchqa.exe judge-usage
+.venv\Scripts\benchqa.exe run-judge --output-dir artifacts/judge_pilot_dev_replay
+
+# 6. Export blind human-annotation worksheets, import genuine labels, compute agreement
+.venv\Scripts\benchqa.exe export-annotations --seed 42
+.venv\Scripts\benchqa.exe import-annotations --input path\to\annotator_01_completed.csv
+.venv\Scripts\benchqa.exe compute-agreement --mode human-human --a artifacts\human_validation\imported\annotations_annotator_01.jsonl --b artifacts\human_validation\imported\annotations_annotator_02.jsonl
+.venv\Scripts\benchqa.exe compute-agreement --mode human-judge --a artifacts\human_validation\imported\annotations_annotator_01.jsonl
+```
+
+See [docs/annotation_guidelines.md](docs/annotation_guidelines.md) for the blind human-annotation rubric and toy examples, and [docs/generation_improvement_plan.md](docs/generation_improvement_plan.md) for the proposed single-factor generation-quality study.
 
 ## Security & Research Integrity
 

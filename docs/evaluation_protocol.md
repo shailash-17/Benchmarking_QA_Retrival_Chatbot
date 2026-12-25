@@ -142,4 +142,32 @@ Phase 5 evaluates genuine Google Gemini (`gemini-3.5-flash-lite`) responses on a
   - **Failed API requests** are kept strictly distinct from incorrect model answers.
   - **Important:** Neither EM, Token F1, nor valid chunk citations measure faithfulness or absence
     of hallucination. Independent faithfulness judging (Groq) and genuine human validation are
-    deferred to Phase 6.
+    implemented in Phase 6 (Section 10).
+
+## 10. Independent Faithfulness Judge & Blind Human Validation (Phase 6)
+
+Phase 6 evaluates the exact 24 cached Phase 5 `dev` answers using an independent provider/model
+family (`groq`, `openai/gpt-oss-120b`, `faithfulness_judge_v1`, `faithfulness_rubric_v1`):
+
+- **Strict input boundary (`JudgeInput`):** Contains ONLY `question_id`, `paper_id`,
+  `question_text`, exact `supplied_chunks` passed to the generator (NOT newly retrieved chunks),
+  `generated_answer`, `cited_chunk_ids`, and `abstained`. Reference answers, gold evidence,
+  retrieval metrics, EM, F1, and human labels are forbidden (`extra="forbid"`).
+- **Rubric (`faithfulness_rubric_v1`):**
+  - `supported` (`score = 2`): Every material factual claim is supported by supplied excerpts.
+  - `partially_supported` (`score = 1`): Some material claims supported; others unsupported or
+    contradicted.
+  - `unsupported` (`score = 0`): Main material factual claims unsupported or contradicted.
+  - `abstained` (`score = null`): Generator abstained; factual faithfulness is not applicable.
+    `abstention_appropriate` (`true`/`false`) is evaluated separately.
+- **Blind human validation & agreement:**
+  - Deterministic shuffled CSV/JSON worksheets (`seed=42`) expose ZERO judge verdicts, gold
+    answers, gold evidence, retrieval/EM/F1 scores, or other annotators' verdicts.
+  - Independent annotator records are preserved untouched; adjudicated consensus is stored
+    separately.
+  - Agreement metrics report exact % agreement, Cohen's $\kappa$, linear/quadratic weighted
+    $\kappa$ (for ordinal `{0, 1, 2}`), confusion matrix, per-class P/R/F1, macro F1, binary
+    (`supported` vs. `not_fully_supported` = `partially_supported` ∪ `unsupported`) agreement,
+    and separate abstention-appropriateness agreement. Degenerate denominators return
+    `defined=False, value=None` rather than fabricated values.
+  - Small development pilots (`n <= 24`) do not establish general judge reliability.

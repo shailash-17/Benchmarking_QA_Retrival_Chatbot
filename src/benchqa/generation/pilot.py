@@ -207,12 +207,23 @@ def evaluate_pilot_results(
     cit_missing_when_answered = 0
     abst_inconsistent = 0
 
-    api_latencies: list[float] = []
-    total_latencies: list[float] = []
+    cit_non_abst_total = 0
+    cit_non_abst_valid = 0
+    cit_abst_total = 0
+    cit_abst_valid = 0
+
+    orig_api_latencies: list[float] = []
+    cache_lookup_latencies: list[float] = []
+    ret_latencies: list[float] = []
+    complete_live_latencies: list[float] = []
+    complete_cached_latencies: list[float] = []
     in_tok_total = 0
     out_tok_total = 0
+    thoughts_tok_total: int | None = 0
+    thoughts_tok_reported_count = 0
     tot_tok_total = 0
-    total_attempts = 0
+    live_attempts_total = 0
+    historical_attempts_total = 0
 
     gap_counts: Counter[str] = Counter()
     per_question_rows: list[dict[str, object]] = []
@@ -222,9 +233,46 @@ def evaluate_pilot_results(
         res = results_by_qid[q.question_id]
         rmeta = ret_meta_by_qid.get(q.question_id, {})
 
-        total_attempts += res.attempts_used
+        hist_att = res.historical_attempts_used or (
+            res.attempts_used if not res.cache_hit else res.attempts_used
+        )
+        live_att = 0 if res.cache_hit else (res.live_attempts_in_run or res.attempts_used)
+        live_attempts_total += live_att
+        historical_attempts_total += hist_att
         if res.cache_hit:
             cache_hits += 1
+
+        orig_api_ms = (
+            res.original_api_latency_ms
+            if res.original_api_latency_ms is not None
+            else res.api_latency_ms
+        )
+        comp_live_ms = (
+            res.complete_live_latency_ms
+            if res.complete_live_latency_ms is not None
+            else (
+                round(orig_api_ms + res.retrieval_latency_ms, 2)
+                if (
+                    not res.cache_hit
+                    and orig_api_ms is not None
+                    and res.retrieval_latency_ms is not None
+                )
+                else (orig_api_ms if not res.cache_hit else None)
+            )
+        )
+        comp_cached_ms = (
+            res.complete_cached_latency_ms
+            if res.complete_cached_latency_ms is not None
+            else (
+                round(res.cache_lookup_latency_ms + res.retrieval_latency_ms, 3)
+                if (
+                    res.cache_hit
+                    and res.cache_lookup_latency_ms is not None
+                    and res.retrieval_latency_ms is not None
+                )
+                else (res.cache_lookup_latency_ms if res.cache_hit else None)
+            )
+        )
 
         row: dict[str, object] = {
             "question_id": q.question_id,
@@ -234,7 +282,9 @@ def evaluate_pilot_results(
             "is_primary_eval_eligible": gold.is_primary_eval_eligible,
             "status": res.status,
             "cache_hit": res.cache_hit,
-            "attempts_used": res.attempts_used,
+            "attempts_used": live_att,
+            "live_attempts_in_run": live_att,
+            "historical_attempts_used": hist_att,
             "retrieval_recall_at_5": rmeta.get("recall_at_k"),
             "retrieval_mrr_at_5": rmeta.get("mrr_at_k"),
             "retrieval_cov_weighted_at_5": rmeta.get("coverage_weighted_recall_at_k"),
@@ -242,9 +292,13 @@ def evaluate_pilot_results(
             "excluded_chunk_ids": res.excluded_chunk_ids,
             "reference_prompt_tokens": res.reference_prompt_tokens,
             "provider_usage": res.provider_usage.model_dump(),
-            "api_latency_ms": res.api_latency_ms,
+            "original_api_latency_ms": orig_api_ms,
+            "api_latency_ms": orig_api_ms,
+            "cache_lookup_latency_ms": res.cache_lookup_latency_ms,
             "retrieval_latency_ms": res.retrieval_latency_ms,
-            "total_latency_ms": res.total_latency_ms,
+            "complete_live_latency_ms": comp_live_ms,
+            "complete_cached_latency_ms": comp_cached_ms,
+            "total_latency_ms": comp_cached_ms if res.cache_hit else comp_live_ms,
             "reference_answers": [a.reference_strings for a in gold.annotations],
             "error_type": res.error_type,
             "error_message": res.error_message,
@@ -252,13 +306,23 @@ def evaluate_pilot_results(
 
         if res.status == "success" and res.structured_answer is not None:
             success_count += 1
-            if res.api_latency_ms is not None:
-                api_latencies.append(res.api_latency_ms)
-            if res.total_latency_ms is not None:
-                total_latencies.append(res.total_latency_ms)
+            if orig_api_ms is not None:
+                orig_api_latencies.append(orig_api_ms)
+            if res.cache_lookup_latency_ms is not None:
+                cache_lookup_latencies.append(res.cache_lookup_latency_ms)
+            if res.retrieval_latency_ms is not None:
+                ret_latencies.append(res.retrieval_latency_ms)
+            if comp_live_ms is not None:
+                complete_live_latencies.append(comp_live_ms)
+            if comp_cached_ms is not None:
+                complete_cached_latencies.append(comp_cached_ms)
+
             in_tok_total += res.provider_usage.input_tokens or 0
             out_tok_total += res.provider_usage.output_tokens or 0
             tot_tok_total += res.provider_usage.total_tokens or 0
+            if res.provider_usage.thoughts_tokens is not None:
+                thoughts_tok_reported_count += 1
+                thoughts_tok_total = (thoughts_tok_total or 0) + res.provider_usage.thoughts_tokens
 
             sa = res.structured_answer
             cv = res.citation_validation
@@ -286,6 +350,14 @@ def evaluate_pilot_results(
                     cit_missing_when_answered += 1
                 if not cv.abstention_consistent:
                     abst_inconsistent += 1
+                if sa.abstained:
+                    cit_abst_total += 1
+                    if cv.all_citations_valid:
+                        cit_abst_valid += 1
+                else:
+                    cit_non_abst_total += 1
+                    if cv.all_citations_valid:
+                        cit_non_abst_valid += 1
 
             # Evaluate actual lexical EM & Token F1 against human annotations
             ann_groups = [a.reference_strings for a in gold.annotations]
@@ -372,7 +444,9 @@ def evaluate_pilot_results(
             "quota_stopped": quota_stopped_count,
             "skipped_budget": skipped_budget_count,
             "cache_hits": cache_hits,
-            "total_api_attempts_in_run": total_attempts,
+            "live_api_attempts_in_run": live_attempts_total,
+            "historical_api_attempts_for_responses": historical_attempts_total,
+            "total_api_attempts_in_run": live_attempts_total,
         },
         "generation_success_rate": round(success_count / n_total, 4) if n_total else None,
         "generation_failure_rate": round(failed_count / n_total, 4) if n_total else None,
@@ -398,6 +472,18 @@ def evaluate_pilot_results(
             "citation_validity_rate": (
                 round(cit_all_valid / cit_eval_total, 4) if cit_eval_total else None
             ),
+            "non_abstained_denominator": cit_non_abst_total,
+            "non_abstained_all_valid_count": cit_non_abst_valid,
+            "non_abstained_citation_validity_rate": (
+                round(cit_non_abst_valid / cit_non_abst_total, 4)
+                if cit_non_abst_total
+                else None
+            ),
+            "abstained_denominator": cit_abst_total,
+            "abstained_all_valid_count": cit_abst_valid,
+            "abstained_citation_validity_rate": (
+                round(cit_abst_valid / cit_abst_total, 4) if cit_abst_total else None
+            ),
             "responses_with_invalid_chunk_id": cit_invalid_any,
             "missing_citations_when_answered": cit_missing_when_answered,
             "abstention_inconsistent_count": abst_inconsistent,
@@ -405,21 +491,56 @@ def evaluate_pilot_results(
         "token_usage_provider_reported": {
             "input_tokens": in_tok_total,
             "output_tokens": out_tok_total,
+            "thoughts_tokens": thoughts_tok_total if thoughts_tok_reported_count > 0 else None,
+            "thoughts_tokens_reported_for_count": thoughts_tok_reported_count,
             "total_tokens": tot_tok_total,
+            "input_plus_output_equals_total": (in_tok_total + out_tok_total) == tot_tok_total,
+            "notes": (
+                "Provider input_tokens + output_tokens equals total_tokens for cached Phase 5 "
+                "responses; thoughts_token_count was not stored separately in v1.0.0 cache "
+                "records and is now captured explicitly for future live runs."
+            ),
         },
         "latency_ms": {
-            "api_mean": round(statistics.fmean(api_latencies), 2) if api_latencies else None,
-            "api_median": round(statistics.median(api_latencies), 2) if api_latencies else None,
-            "api_max": round(max(api_latencies), 2) if api_latencies else None,
-            "retrieval_plus_api_mean": (
-                round(statistics.fmean(total_latencies), 2) if total_latencies else None
+            "original_api_mean": (
+                round(statistics.fmean(orig_api_latencies), 2) if orig_api_latencies else None
+            ),
+            "original_api_median": (
+                round(statistics.median(orig_api_latencies), 2) if orig_api_latencies else None
+            ),
+            "original_api_max": round(max(orig_api_latencies), 2) if orig_api_latencies else None,
+            "cache_lookup_mean": (
+                round(statistics.fmean(cache_lookup_latencies), 3)
+                if cache_lookup_latencies
+                else None
+            ),
+            "retrieval_search_only_mean": (
+                round(statistics.fmean(ret_latencies), 4) if ret_latencies else None
+            ),
+            "complete_live_request_mean": (
+                round(statistics.fmean(complete_live_latencies), 2)
+                if complete_live_latencies
+                else None
+            ),
+            "complete_live_request_count": len(complete_live_latencies),
+            "complete_cached_request_mean": (
+                round(statistics.fmean(complete_cached_latencies), 3)
+                if complete_cached_latencies
+                else None
+            ),
+            "complete_cached_request_count": len(complete_cached_latencies),
+            "retrieval_latency_caveat": (
+                "Phase 4 retrieval_latency_ms reflects FAISS search-only / batch-amortized "
+                "query embedding timing, NOT standalone single-request live query embedding "
+                "plus search latency."
             ),
         },
         "gap_buckets_exploratory": dict(sorted(gap_counts.items())),
         "notes": [
             "Exploratory development pilot only (not final frozen_eval results).",
             "EM and Token F1 measure lexical reference agreement, NOT faithfulness.",
-            "Valid citations do NOT prove faithfulness (deferred to Phase 6).",
+            "Valid citations do NOT prove faithfulness (evaluated independently in Phase 6).",
+            "Cache replays report live_api_attempts_in_run=0 separately from historical attempts.",
         ],
     }
     return {"summary": summary, "per_question": per_question_rows}

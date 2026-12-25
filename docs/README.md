@@ -10,7 +10,8 @@ Root-level foundational documents:
 
 Planned documentation to add in later phases:
 
-- [evaluation_protocol.md](evaluation_protocol.md) (Phase 1) — exact Recall@K, MRR, EM, F1 definitions, evidence mapping, and QASPER normalization rules.
-- `docs/annotation_guidelines.md` (Phase 2) — human faithfulness rubric, label definitions, and tie-breaking examples.
-- `docs/experiment_report.md` (Phase 2/3) — methodology, measured tables, gap analysis, and limitations.
-- `docs/reproducibility.md` (Phase 3) — clean-clone reproduction guide and dataset/model attribution.
+- [evaluation_protocol.md](evaluation_protocol.md) (Phases 1–6) — exact Recall@K, MRR, EM, F1 definitions, evidence mapping, windowing, multi-embedding bootstrap, generation pilot, and faithfulness judge/human-validation protocol.
+- [annotation_guidelines.md](annotation_guidelines.md) (Phase 6) — blind human faithfulness rubric, label definitions, toy examples, and import/agreement commands.
+- [generation_improvement_plan.md](generation_improvement_plan.md) (Phase 6) — proposed single-factor development plan to improve generation quality (no Phase 6 Gemini calls executed).
+- `docs/experiment_report.md` (Phase 7/8) — methodology, measured tables, gap analysis, and limitations.
+- `docs/reproducibility.md` (Phase 8) — clean-clone reproduction guide and dataset/model attribution.

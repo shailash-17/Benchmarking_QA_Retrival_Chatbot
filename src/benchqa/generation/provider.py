@@ -185,6 +185,9 @@ class GeminiProvider(GenerationProvider):
             output_tokens=(
                 getattr(usage_meta, "candidates_token_count", None) if usage_meta else None
             ),
+            thoughts_tokens=(
+                getattr(usage_meta, "thoughts_token_count", None) if usage_meta else None
+            ),
             total_tokens=getattr(usage_meta, "total_token_count", None) if usage_meta else None,
         )
         model_ver = getattr(resp, "model_version", None)
@@ -246,12 +249,33 @@ class GenerationService:
         )
 
         if use_cache:
+            t_cache = time.perf_counter()
             cached = self.store.get_cached_success(cache_key)
+            cache_ms = round((time.perf_counter() - t_cache) * 1000.0, 3)
             if cached is not None:
+                hist_attempts = cached.historical_attempts_used or cached.attempts_used
+                orig_api_ms = (
+                    cached.original_api_latency_ms
+                    if cached.original_api_latency_ms is not None
+                    else cached.api_latency_ms
+                )
+                complete_cached_ms = (
+                    round(cache_ms + retrieval_latency_ms, 3)
+                    if retrieval_latency_ms is not None
+                    else cache_ms
+                )
                 return cached.model_copy(
                     update={
+                        "cache_hit": True,
+                        "attempts_used": 0,
+                        "historical_attempts_used": hist_attempts,
+                        "live_attempts_in_run": 0,
+                        "original_api_latency_ms": orig_api_ms,
+                        "cache_lookup_latency_ms": cache_ms,
                         "retrieval_latency_ms": retrieval_latency_ms,
-                        "total_latency_ms": retrieval_latency_ms,
+                        "complete_live_latency_ms": None,
+                        "complete_cached_latency_ms": complete_cached_ms,
+                        "total_latency_ms": complete_cached_ms,
                     }
                 )
 
@@ -276,6 +300,8 @@ class GenerationService:
                     context_content_hash=packed.context_content_hash,
                     reference_prompt_tokens=packed.reference_prompt_tokens,
                     attempts_used=attempts_used,
+                    historical_attempts_used=attempts_used,
+                    live_attempts_in_run=attempts_used,
                     retrieval_latency_ms=retrieval_latency_ms,
                     error_type="run_budget_exhausted",
                     error_message="Reached approved max_total_requests_budget.",
@@ -300,6 +326,8 @@ class GenerationService:
                     context_content_hash=packed.context_content_hash,
                     reference_prompt_tokens=packed.reference_prompt_tokens,
                     attempts_used=attempts_used,
+                    historical_attempts_used=attempts_used,
+                    live_attempts_in_run=attempts_used,
                     retrieval_latency_ms=retrieval_latency_ms,
                     error_type="QuotaExhaustedError",
                     error_message=redact_secrets(str(exc), self._secrets),
@@ -347,8 +375,16 @@ class GenerationService:
                         reference_prompt_tokens=packed.reference_prompt_tokens,
                         provider_usage=resp.usage,
                         attempts_used=attempts_used,
+                        historical_attempts_used=attempts_used,
+                        live_attempts_in_run=attempts_used,
                         api_latency_ms=api_ms,
+                        original_api_latency_ms=api_ms,
                         retrieval_latency_ms=retrieval_latency_ms,
+                        complete_live_latency_ms=(
+                            round(api_ms + retrieval_latency_ms, 2)
+                            if retrieval_latency_ms is not None
+                            else api_ms
+                        ),
                         total_latency_ms=(
                             round(api_ms + retrieval_latency_ms, 2)
                             if retrieval_latency_ms is not None
@@ -394,8 +430,17 @@ class GenerationService:
                     reference_prompt_tokens=packed.reference_prompt_tokens,
                     provider_usage=resp.usage,
                     attempts_used=attempts_used,
+                    historical_attempts_used=attempts_used,
+                    live_attempts_in_run=attempts_used,
                     api_latency_ms=api_ms,
+                    original_api_latency_ms=api_ms,
                     retrieval_latency_ms=retrieval_latency_ms,
+                    complete_live_latency_ms=(
+                        round(api_ms + retrieval_latency_ms, 2)
+                        if retrieval_latency_ms is not None
+                        else api_ms
+                    ),
+                    complete_cached_latency_ms=None,
                     total_latency_ms=(
                         round(api_ms + retrieval_latency_ms, 2)
                         if retrieval_latency_ms is not None
@@ -455,6 +500,8 @@ class GenerationService:
             context_content_hash=packed.context_content_hash,
             reference_prompt_tokens=packed.reference_prompt_tokens,
             attempts_used=attempts_used,
+            historical_attempts_used=attempts_used,
+            live_attempts_in_run=attempts_used,
             raw_response_text=last_raw_text,
             error_type=last_error_type,
             error_message=last_error_msg,

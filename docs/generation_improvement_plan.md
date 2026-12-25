@@ -1,0 +1,38 @@
+# BenchQA — Development-Only Generation-Quality Improvement Plan
+
+> **Status:** Planning document only. **No additional Gemini API requests were executed in Phase 6.**  
+> **Baseline preserved:** `qa_grounded_v1` (`artifacts/generation_pilot_dev/`, `gemini-3.5-flash-lite`, `fixed_size v1.1.0`, `minilm_l6_v2`, dense FAISS `K=5`, `max_input_context_tokens=4096`).
+
+## 1. Motivation from Phase 5 Pilot Observations
+
+On the 24-question `dev` pilot (`20` answerable, `4` unanswerable), the `qa_grounded_v1` baseline achieved:
+
+- **Exact Match:** `0.0000` (`n=20`)
+- **Token F1:** `0.1275` (`extractive`: `0.2802` n=7, `abstractive`: `0.0670` n=7, `yes_no`: `0.0200` n=6)
+- **Answerable abstention:** `10/20` (`50%`) — notably, `5` of these `10` abstentions occurred even when `Recall@5 >= 0.50` (`retrieved_but_abstained`)
+- **Unanswerable abstention:** `3/4` (`75%`)
+- **Citation validity:** `24/24` (`100%` overall; `11/11` non-abstained, `13/13` abstained)
+
+Low lexical EM/F1 does **not** automatically indicate unfaithfulness (verbose sentences or paraphrases penalize SQuAD-style EM/F1 heavily), and high answerable abstention (`50%`) directly suppresses both EM and F1.
+
+## 2. Single-Factor Controlled Development Matrix
+
+Each experiment changes **exactly one factor** while locking the remaining configuration (`corpus`, `dev` pilot question IDs, `seed=42`, generator `gemini-3.5-flash-lite`, `temperature=0.0`, `max_output_tokens=512`). Never tune on `frozen_eval`.
+
+| Exp ID | Varied Factor | Levels | Locked Controls | Hypothesis & Metrics |
+| --- | --- | --- | --- | --- |
+| **G1** | Prompt formatting (`prompt_version`) | `qa_grounded_v1` (baseline) vs. `qa_concise_v2` (explicit short span/yes-no formatting without adding external knowledge) | `fixed_size v1.1.0`, `minilm_l6_v2`, dense `K=5`, `4096` ctx | Raise EM/F1 on `yes_no` & `extractive` while preserving faithfulness & abstention precision |
+| **G2** | Abstention calibration (`prompt_version`) | `qa_concise_v2` vs. `qa_calibrated_abst_v3` (instruct to answer when excerpt provides partial/direct evidence rather than abstaining over-cautiously) | Same as G1 | Reduce `retrieved_but_abstained` without hurting unanswerable abstention rate |
+| **G3** | Retrieval depth (`top_k`) | `K=5` vs. `K=8` vs. `K=10` | Winning prompt from G1/G2, `fixed_size v1.1.0`, `minilm_l6_v2`, dense FAISS | Improve evidence coverage for missed answerable questions; track token-cost trade-off |
+| **G4** | Retrieval method | `dense` (FAISS) vs. `hybrid` (RRF, `k=60`) | Same chunker, embedding, `K`, prompt | Test lexical recall boost for acronyms/numbers/dataset names |
+| **G5** | Equal context-token budget | `max_input_context_tokens=2048` vs. `3072` vs. `4096` | Same chunker, retriever, prompt | Separate chunk-count effects from raw evidence-token budget effects |
+
+## 3. Evaluation & Gate Before `frozen_eval`
+
+For every development arm, measure and report:
+1. Retrieval: `Recall@K`, `MRR@K`, character-coverage-weighted `Recall@K`, `supplied_context_gold_coverage`.
+2. Answer quality: `EM`, `Token F1` (overall and per answer type), answerable vs. unanswerable abstention rates.
+3. Grounding: Citation validity (non-abstained vs. abstained denominators separately) + independent Groq judge faithfulness (`mean_score_0_to_2`, verdict distribution, abstention appropriateness) — **only after** human–judge agreement is verified.
+4. Cost & latency: exact provider token usage, request counts, and separate live vs. cached latency.
+
+**Mandatory rule:** Freeze the winning configuration strictly on `dev` before executing any experiment on the 144-paper `frozen_eval` split. Obtain explicit user approval before running additional Gemini/Groq API batches.
