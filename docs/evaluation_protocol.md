@@ -119,3 +119,27 @@ FAISS CPU `IndexFlatIP`):
   (`all-MiniLM-L6-v2` from chunking); model-specific total input tokens are reported separately.
 - **Latency separation:** Search-only FAISS latency is reported separately from batch-amortized
   end-to-end latency (`query_embed_ms + search_only_ms`).
+
+## 9. Answer Generation Pilot Evaluation Protocol (Phase 5)
+
+Phase 5 evaluates genuine Google Gemini (`gemini-3.5-flash-lite`) responses on a stratified
+24-question `dev` pilot (`20` answerable + `4` unanswerable, `seed=42`, `minilm_l6_v2` +
+`fixed_size` `v1.1.0` + dense FAISS `K=5`):
+
+- **Structured output contract:** `{answer: string, abstained: bool, cited_chunk_ids: string[]}`
+  validated strictly by Pydantic (`extra="forbid"`). Canonical abstention text:
+  `"Insufficient evidence in the provided excerpts."`.
+- **Context packing (`drop_tail_chunks`):** Whole chunks packed in ascending rank order up to
+  `max_input_context_tokens = 4096` (including system prompt, question, and XML delimiters); no
+  silent chunk truncation. `included_chunk_ids` and `excluded_chunk_ids` are logged per question.
+- **Metrics & honest boundaries:**
+  - `Exact Match` and `Token F1` follow Section 5 definitions (maximized across human annotations;
+    undefined on unanswerable questions). Lexical EM/F1 have known limitations on abstractive
+    answers where paraphrases can be semantically correct with lower overlap.
+  - **Abstention rates** are reported separately for answerable and unanswerable questions.
+  - **Citation validity rate** checks whether every cited `chunk_id` belongs to supplied context
+    (and non-abstained answers cite at least one valid chunk).
+  - **Failed API requests** are kept strictly distinct from incorrect model answers.
+  - **Important:** Neither EM, Token F1, nor valid chunk citations measure faithfulness or absence
+    of hallucination. Independent faithfulness judging (Groq) and genuine human validation are
+    deferred to Phase 6.

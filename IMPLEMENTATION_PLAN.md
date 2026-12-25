@@ -94,7 +94,23 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 5 — Answer Generation Pilot, Independent Judge & Controlled Study (Planned — Awaiting Approval)
+## Phase 5 — Genuine Gemini API Answer Generation Pilot (Complete — `dev` Only)
+
+**Goal:** Integrate the official `google-genai` SDK with strict anti-leakage `GenerationInput`, versioned injection-hardened prompts, structured JSON validation, SQLite generation caching, persistent RPM/TPM/RPD rate limiting, and evaluate a stratified 24-question `dev` pilot without touching `frozen_eval` or calling Groq.
+
+**Completed Tasks:**
+- [x] Committed Phase 4 baseline locally (`d73ccd5`; caught and removed an accidentally placed key in `.env.example` prior to commit).
+- [x] Installed `google-genai 1.75.0` and `tenacity 9.1.4` (`pip check` clean).
+- [x] Verified live model availability via `client.models.list()` (`gemini-3.5-flash-lite`, 1M input / 64K output, `thinking_level=MINIMAL`).
+- [x] Implemented `src/benchqa/generation/` (`redaction.py`, `schemas.py`, `prompts.py`, `context.py`, `validation.py`, `cache.py`, `rate_limiter.py`, `provider.py`, `pilot.py`).
+- [x] Added CLI commands (`check-gemini`, `inspect-generation`, `estimate-pilot`, `run-pilot`, `api-usage`) and `configs/providers.yaml`.
+- [x] Ran budget estimate, single-request smoke check, full 24-question `dev` pilot, cache replay, unit tests, `ruff check`, and frozen benchmark verification.
+
+**Gate 5 → 6:** User reviews Phase 5 pilot report and approves Phase 6 (independent Groq faithfulness evaluation & genuine human validation protocol).
+
+---
+
+## Phase 6 — Independent Groq Faithfulness Judge, Human Validation & Controlled Study (Planned — Awaiting Approval)
 
 **Planned Tasks:**
 1. **Retrieval dependencies (CPU-only):** Install `faiss-cpu` and `rank-bm25` (`pip install -e ".[retrieval]"`).

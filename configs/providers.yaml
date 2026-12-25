@@ -1,39 +1,57 @@
-# BenchQA LLM Provider Configuration (Deferred to Phase 2 — Free Tier Only)
+# BenchQA LLM Provider Configuration (Free Tier Only)
 # IMPORTANT:
 # - Never commit API keys here. Keys are read from .env using `api_key_env`.
-# - NO model IDs or rate-limit quotas are assumed valid during Phase 1.
-#   Verify exact model availability and account-specific quotas using official
-#   documentation and live account dashboards/APIs before Phase 2 execution:
-#     Gemini: https://ai.google.dev/ / https://aistudio.google.com/
-#     Groq:   https://console.groq.com/docs/rate-limits & GET /openai/v1/models
+# - Generator model verified live via client.models.list() on 2026-12-26.
+# - Exact free-tier RPM/TPM/RPD quotas are dynamic per Google AI Studio project and
+#   cannot be queried programmatically via API; confirm exact limits at:
+#     https://aistudio.google.com/rate-limit
 # - No silent fallback/model switching is permitted during controlled experiments.
 
 generator:
   provider: google_genai
   sdk: google-genai
   api_key_env: GEMINI_API_KEY
-  model: null                 # MUST be set and verified against active account before Phase 2
+  # Verified live via account models.list() (input limit: 1,048,576; output limit: 65,536).
+  # Free-tier eligible per ai.google.dev pricing docs; confirm project limits in AI Studio.
+  model: gemini-3.5-flash-lite
   verify_model_before_run: true
   allow_fallback: false
   temperature: 0.0
   max_output_tokens: 512
+  max_input_context_tokens: 4096
+  packing_policy: drop_tail_chunks
+  thinking_level: MINIMAL
   prompt_version: qa_grounded_v1
+  response_schema_version: "1.0.0"
   rate_limits:
-    requests_per_minute: null # MUST be populated from verified AI Studio account limits
-    requests_per_day: null
-    tokens_per_minute: null
+    # Conservative client-side pacing safely within pilot request budget (30 max total).
+    # Verify exact live project quotas at https://aistudio.google.com/rate-limit
+    requests_per_minute: 5
+    requests_per_day: 30
+    tokens_per_minute: 100000
   retries:
-    max_attempts: 4
-    initial_backoff_seconds: 2.0
+    max_attempts: 3
+    initial_backoff_seconds: 4.0
     max_backoff_seconds: 60.0
+    timeout_seconds: 60.0
     retry_http_codes: [429, 500, 502, 503, 504]
+  pilot:
+    split: dev
+    seed: 42
+    answerable_target: 20
+    unanswerable_target: 4
+    max_total_requests_budget: 30
+    chunk_summary_file: artifacts/chunking_dev_v1_1/fixed_size_ff430234_summary.json
+    retrieval_per_question_file: artifacts/embedding_comparison_dev/minilm_l6_v2__375a2092_per_question.jsonl
+    top_k: 5
+    output_dir: artifacts/generation_pilot_dev
 
 judge:
   provider: groq
-  sdk: groq                   # Independent provider/model family from generator
+  sdk: groq                   # Independent provider/model family (deferred to Phase 6)
   base_url: https://api.groq.com/openai/v1
   api_key_env: GROQ_API_KEY
-  model: null                 # MUST be set and verified via live account before Phase 2
+  model: null                 # MUST be verified against live Groq account before Phase 6
   verify_model_before_run: true
   allow_fallback: false
   temperature: 0.0
@@ -41,7 +59,7 @@ judge:
   response_format: json_object
   prompt_version: faithfulness_judge_v1
   rate_limits:
-    requests_per_minute: null # MUST be populated from verified Groq Console org limits
+    requests_per_minute: null
     requests_per_day: null
     tokens_per_minute: null
     tokens_per_day: null

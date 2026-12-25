@@ -1013,8 +1013,253 @@ def cmd_compare_embeddings(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_generation_config_from_yaml(root: Path):
+    from benchqa.config import load_yaml
+    from benchqa.generation.schemas import GenerationConfig
+
+    raw = load_yaml(root / "configs" / "providers.yaml")
+    gen = raw.get("generator", {})
+    rl = gen.get("rate_limits", {})
+    rt = gen.get("retries", {})
+    pilot = gen.get("pilot", {})
+    if not gen.get("model"):
+        raise ValueError("generator.model is not configured in configs/providers.yaml.")
+    return (
+        GenerationConfig(
+            provider=gen.get("provider", "google_genai"),
+            api_key_env=gen.get("api_key_env", "GEMINI_API_KEY"),
+            model=str(gen["model"]),
+            allow_fallback=bool(gen.get("allow_fallback", False)),
+            temperature=float(gen.get("temperature", 0.0)),
+            max_output_tokens=int(gen.get("max_output_tokens", 512)),
+            max_input_context_tokens=int(gen.get("max_input_context_tokens", 4096)),
+            packing_policy=gen.get("packing_policy", "drop_tail_chunks"),
+            prompt_version=gen.get("prompt_version", "qa_grounded_v1"),
+            response_schema_version=str(gen.get("response_schema_version", "1.0.0")),
+            thinking_level=gen.get("thinking_level"),
+            thinking_budget=gen.get("thinking_budget"),
+            requests_per_minute=int(rl.get("requests_per_minute") or 5),
+            requests_per_day=int(rl.get("requests_per_day") or 30),
+            tokens_per_minute=int(rl.get("tokens_per_minute") or 100000),
+            max_attempts=int(rt.get("max_attempts", 3)),
+            initial_backoff_seconds=float(rt.get("initial_backoff_seconds", 4.0)),
+            max_backoff_seconds=float(rt.get("max_backoff_seconds", 60.0)),
+            timeout_seconds=float(rt.get("timeout_seconds", 60.0)),
+            max_total_requests_budget=int(pilot.get("max_total_requests_budget", 30)),
+        ),
+        pilot,
+    )
+
+
+def _load_pilot_inputs(root: Path, pilot_cfg: dict):
+    from benchqa.generation.pilot import load_saved_retrieval_rows, select_stratified_dev_pilot
+
+    base_cfg = load_base_config(repo_root=root)
+    bmk_cfg = load_benchmark_config(repo_root=root)
+    paths = base_cfg.paths.resolve(root)
+    bmk_dir = paths["benchmark_dir"] / bmk_cfg.benchmark_id
+
+    all_papers = _load_split_papers(bmk_dir, split="dev")
+    paragraph_lengths = {
+        par.paragraph_id: len(par.text) for p in all_papers for par in p.paragraphs
+    }
+
+    chunk_summary = json.loads((root / pilot_cfg["chunk_summary_file"]).read_text(encoding="utf-8"))
+    chunks_by_id: dict[str, dict[str, object]] = {}
+    with Path(chunk_summary["output_chunks_file"]).open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if line:
+                raw_c = json.loads(line)
+                chunks_by_id[str(raw_c["chunk_id"])] = raw_c
+
+    chunks_by_qid, ret_meta_by_qid = load_saved_retrieval_rows(
+        root / pilot_cfg["retrieval_per_question_file"],
+        chunks_by_id,
+        top_k=int(pilot_cfg.get("top_k", 5)),
+    )
+    all_qs, gold_by_qid = _load_split_questions_and_gold(bmk_dir, split="dev")
+    selected = select_stratified_dev_pilot(
+        questions=all_qs,
+        gold_by_qid=gold_by_qid,
+        answerable_target=int(pilot_cfg.get("answerable_target", 20)),
+        unanswerable_target=int(pilot_cfg.get("unanswerable_target", 4)),
+        seed=int(pilot_cfg.get("seed", 42)),
+    )
+    return (
+        selected,
+        gold_by_qid,
+        chunks_by_qid,
+        ret_meta_by_qid,
+        chunks_by_id,
+        paragraph_lengths,
+        paths,
+    )
+
+
+def _get_ref_tokenizer(root: Path):
+    from benchqa.chunking.tokenizers import HuggingFaceTokenCounter
+    from benchqa.config import load_yaml
+
+    emb_yaml = load_yaml(root / "configs" / "embedding_models.yaml")
+    return HuggingFaceTokenCounter(
+        model_name=emb_yaml.get(
+            "reference_tokenizer_model", "sentence-transformers/all-MiniLM-L6-v2"
+        ),
+        revision=emb_yaml.get(
+            "reference_tokenizer_revision", "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+        ),
+    )
+
+
+def cmd_check_gemini(_args: argparse.Namespace) -> int:
+    from benchqa.generation.provider import GeminiProvider, load_api_key
+    from benchqa.generation.redaction import redact_secrets
+
+    root = find_repo_root()
+    gen_cfg, _ = _load_generation_config_from_yaml(root)
+    api_key = load_api_key(gen_cfg.api_key_env, str(root / ".env"))
+    if not api_key:
+        print(
+            json.dumps(
+                {"configured": False, "env_var": gen_cfg.api_key_env, "model": gen_cfg.model},
+                indent=2,
+            )
+        )
+        return 1
+    try:
+        provider = GeminiProvider(api_key)
+        models = provider.list_generate_models()
+        target_full = (
+            gen_cfg.model if gen_cfg.model.startswith("models/") else f"models/{gen_cfg.model}"
+        )
+        match = next((m for m in models if m["name"] == target_full), None)
+        print(
+            json.dumps(
+                {
+                    "configured": True,
+                    "env_var": gen_cfg.api_key_env,
+                    "model": gen_cfg.model,
+                    "model_available": match is not None,
+                    "model_metadata": match,
+                    "total_generate_models": len(models),
+                },
+                indent=2,
+            )
+        )
+        return 0 if match is not None else 1
+    except Exception as exc:
+        print(
+            json.dumps(
+                {
+                    "configured": True,
+                    "model_available": False,
+                    "error_type": type(exc).__name__,
+                    "error_message": redact_secrets(str(exc), [api_key]),
+                },
+                indent=2,
+            )
+        )
+        return 1
+
+
+def cmd_inspect_generation(_args: argparse.Namespace) -> int:
+    from benchqa.generation.prompts import compute_prompt_hash
+    from benchqa.generation.schemas import ABSTENTION_TEXT, StructuredAnswer
+
+    root = find_repo_root()
+    gen_cfg, pilot_cfg = _load_generation_config_from_yaml(root)
+    print(
+        json.dumps(
+            {
+                "generation_config": gen_cfg.model_dump(mode="json"),
+                "prompt_hash": compute_prompt_hash(gen_cfg.prompt_version),
+                "abstention_text": ABSTENTION_TEXT,
+                "response_schema": StructuredAnswer.model_json_schema(),
+                "pilot_config": pilot_cfg,
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_estimate_pilot(_args: argparse.Namespace) -> int:
+    from collections import Counter
+
+    from benchqa.generation.pilot import estimate_pilot_budget
+
+    root = find_repo_root()
+    gen_cfg, pilot_cfg = _load_generation_config_from_yaml(root)
+    selected, gold_by_qid, chunks_by_qid, _, _, _, _ = _load_pilot_inputs(root, pilot_cfg)
+    tok = _get_ref_tokenizer(root)
+    est = estimate_pilot_budget(selected, chunks_by_qid, gen_cfg, tok)
+    type_counts = Counter(gold_by_qid[q.question_id].primary_answer_type for q in selected)
+    est["answer_type_distribution"] = dict(sorted(type_counts.items()))
+    est["selected_question_ids"] = [q.question_id for q in selected]
+    print(json.dumps(est, indent=2))
+    return 0
+
+
+def cmd_run_pilot(args: argparse.Namespace) -> int:
+    from benchqa.generation.cache import GenerationStore
+    from benchqa.generation.pilot import run_dev_pilot
+    from benchqa.generation.provider import GeminiProvider, GenerationService, load_api_key
+
+    root = find_repo_root()
+    gen_cfg, pilot_cfg = _load_generation_config_from_yaml(root)
+    api_key = load_api_key(gen_cfg.api_key_env, str(root / ".env"))
+    if not api_key:
+        raise RuntimeError(f"{gen_cfg.api_key_env} is not configured in .env or environment.")
+
+    if args.max_requests is not None:
+        gen_cfg = gen_cfg.model_copy(update={"max_total_requests_budget": int(args.max_requests)})
+
+    selected, gold_by_qid, chunks_by_qid, ret_meta_by_qid, chunks_by_id, para_lens, paths = (
+        _load_pilot_inputs(root, pilot_cfg)
+    )
+    if args.smoke_one:
+        selected = selected[:1]
+    elif args.limit is not None:
+        selected = selected[: args.limit]
+
+    tok = _get_ref_tokenizer(root)
+    store = GenerationStore(paths["db_path"])
+    provider = GeminiProvider(api_key)
+    service = GenerationService(gen_cfg, store, provider, secret_values=[api_key])
+    out_dir = (
+        Path(args.output_dir)
+        if args.output_dir
+        else root / pilot_cfg.get("output_dir", "artifacts/generation_pilot_dev")
+    )
+    report = run_dev_pilot(
+        questions=selected,
+        gold_by_qid=gold_by_qid,
+        chunks_by_qid=chunks_by_qid,
+        ret_meta_by_qid=ret_meta_by_qid,
+        chunks_by_id=chunks_by_id,
+        paragraph_lengths=para_lens,
+        gen_service=service,
+        ref_tokenizer=tok,
+        output_dir=out_dir,
+        use_cache=not args.no_cache,
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_api_usage(args: argparse.Namespace) -> int:
+    from benchqa.generation.cache import GenerationStore
+
+    root = find_repo_root()
+    paths = load_base_config(repo_root=root).paths.resolve(root)
+    store = GenerationStore(paths["db_path"])
+    print(json.dumps(store.get_usage_summary(provider=args.provider), indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-4)")
+    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-5)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect-dataset", help="Inspect QASPER Parquet splits and schema")
@@ -1165,6 +1410,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("--no-cache", action="store_true")
     p_cmp.add_argument("--quiet", action="store_true")
     p_cmp.set_defaults(func=cmd_compare_embeddings)
+
+    p_cg = sub.add_parser("check-gemini", help="Verify GEMINI_API_KEY presence and live model")
+    p_cg.set_defaults(func=cmd_check_gemini)
+
+    p_ig = sub.add_parser("inspect-generation", help="Inspect generation config and prompt hash")
+    p_ig.set_defaults(func=cmd_inspect_generation)
+
+    p_ep = sub.add_parser("estimate-pilot", help="Estimate dev pilot requests and token budget")
+    p_ep.set_defaults(func=cmd_estimate_pilot)
+
+    p_rp = sub.add_parser("run-pilot", help="Run genuine Gemini dev generation pilot")
+    p_rp.add_argument("--smoke-one", action="store_true", help="Run a single real request first")
+    p_rp.add_argument("--limit", type=int, default=None)
+    p_rp.add_argument("--max-requests", type=int, default=None)
+    p_rp.add_argument("--output-dir", default=None)
+    p_rp.add_argument("--no-cache", action="store_true")
+    p_rp.set_defaults(func=cmd_run_pilot)
+
+    p_au = sub.add_parser("api-usage", help="Display SQLite API request and token usage ledger")
+    p_au.add_argument("--provider", default=None)
+    p_au.set_defaults(func=cmd_api_usage)
 
     return parser
 

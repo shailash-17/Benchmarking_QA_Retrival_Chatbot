@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** Phase 4 (Multiple Embedding-Model Comparison) complete. Three verified CPU-only open-source embedding models (`all-MiniLM-L6-v2`, `BAAI/bge-small-en-v1.5`, `thenlper/gte-small`) have been compared under identical fixed-size `v1.1.0` chunks across all 36 `dev` papers (124 questions) with paper-level paired bootstrap statistics. Frozen `eval` split (144 papers, 470 questions) remains untouched. No external LLM API calls or frontend code exist yet.
+> **Project Status:** Phase 5 (Genuine Gemini API Answer Generation Pilot) complete. Official `google-genai` integration (`gemini-3.5-flash-lite`, `thinking_level=MINIMAL`, structured JSON output) with SQLite caching, persistent RPM/TPM/RPD rate limiting, secret redaction, and anti-leakage `GenerationInput` boundaries has been verified on a stratified 24-question `dev` pilot (`20` answerable + `4` unanswerable). Frozen `eval` split (144 papers, 470 questions) remains untouched. No Groq judge or frontend code exists yet.
 
 ## Research Modules
 
@@ -159,6 +159,31 @@ $env:HF_HOME = "C:\Users\Shailash\Downloads\scientific_paper_qa\models\hf_cache"
 # 3. Run controlled single-factor comparison across all 3 models on 36 dev papers
 $env:HF_HUB_OFFLINE = "1"
 .venv\Scripts\benchqa.exe compare-embeddings --split dev --models all --top-k 3,5,8,10 --quiet --output-dir artifacts/embedding_comparison_dev
+```
+
+## Phase 5 Gemini Answer Generation CLI (`dev` Pilot Only)
+
+```powershell
+# 1. Install official Gemini SDK + retry dependency
+.venv\Scripts\python.exe -m pip install "google-genai>=1.0,<2" "tenacity>=8.3,<10"
+.venv\Scripts\python.exe -m pip check
+
+# 2. Configure GEMINI_API_KEY in local gitignored .env (never in .env.example or Git)
+.venv\Scripts\benchqa.exe check-gemini
+.venv\Scripts\benchqa.exe inspect-generation
+
+# 3. Estimate pilot request & token budget BEFORE calling the API
+$env:HF_HOME = "C:\Users\Shailash\Downloads\scientific_paper_qa\models\hf_cache"
+$env:HF_HUB_OFFLINE = "1"
+.venv\Scripts\benchqa.exe estimate-pilot
+
+# 4. Run single smoke request, then full 24-question resumable pilot (max 30 requests)
+.venv\Scripts\benchqa.exe run-pilot --smoke-one --output-dir artifacts/generation_smoke_one
+.venv\Scripts\benchqa.exe run-pilot --output-dir artifacts/generation_pilot_dev
+
+# 5. Inspect persistent SQLite API usage & replay cached responses (0 extra API calls)
+.venv\Scripts\benchqa.exe api-usage --provider google_genai
+.venv\Scripts\benchqa.exe run-pilot --output-dir artifacts/generation_pilot_dev_replay
 ```
 
 ## Security & Research Integrity
