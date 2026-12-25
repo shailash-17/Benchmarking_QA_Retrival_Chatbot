@@ -111,10 +111,7 @@ def split_text_into_token_safe_windows(
         char_end = len(text) if tok_end == total_tokens else offsets[tok_end - 1][1]
         slice_text = text[char_start:char_end]
         # Defensive guard: verify combined token count (prefix + slice) fits max_seq_length
-        while (
-            tokenizer.count_tokens(slice_text) > max_content
-            and (tok_end - tok_start) > 1
-        ):
+        while tokenizer.count_tokens(slice_text) > max_content and (tok_end - tok_start) > 1:
             tok_end -= 1
             char_end = offsets[tok_end - 1][1]
             slice_text = text[char_start:char_end]

@@ -12,8 +12,8 @@ import numpy as np
 from benchqa.chunking.schemas import ChunkRecord, ChunkValidationReport
 
 
-def get_process_rss_mb() -> float | None:
-    """Return current process RSS memory in MB (stdlib only, 64-bit Windows safe)."""
+def get_process_memory_mb() -> dict[str, float | None]:
+    """Return current and peak process working-set RSS memory in MB (64-bit Windows safe)."""
     try:
 
         class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
@@ -43,10 +43,18 @@ def get_process_rss_mb() -> float | None:
         psapi.GetProcessMemoryInfo.restype = ctypes.wintypes.BOOL
         handle = kernel32.GetCurrentProcess()
         if psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
-            return round(counters.WorkingSetSize / (1024 * 1024), 2)
+            return {
+                "rss_mb": round(counters.WorkingSetSize / (1024 * 1024), 2),
+                "peak_rss_mb": round(counters.PeakWorkingSetSize / (1024 * 1024), 2),
+            }
     except Exception:
         pass
-    return None
+    return {"rss_mb": None, "peak_rss_mb": None}
+
+
+def get_process_rss_mb() -> float | None:
+    """Return current process RSS memory in MB (stdlib only, 64-bit Windows safe)."""
+    return get_process_memory_mb()["rss_mb"]
 
 
 def summarize_chunks(

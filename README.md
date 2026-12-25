@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** Phase 3 (Embeddings & Retrieval Engine) complete. Pinned CPU-only `sentence-transformers/all-MiniLM-L6-v2` embeddings with token-safe windowing (zero silent truncation), sparse BM25 (`rank-bm25`), dense FAISS CPU (`IndexFlatIP`), and hybrid Reciprocal Rank Fusion (RRF) are implemented, cached, and evaluated across all 36 `dev` papers (124 questions). Frozen `eval` split (144 papers, 470 questions) remains untouched. No LLM SDKs, API calls, or frontend code exist yet.
+> **Project Status:** Phase 4 (Multiple Embedding-Model Comparison) complete. Three verified CPU-only open-source embedding models (`all-MiniLM-L6-v2`, `BAAI/bge-small-en-v1.5`, `thenlper/gte-small`) have been compared under identical fixed-size `v1.1.0` chunks across all 36 `dev` papers (124 questions) with paper-level paired bootstrap statistics. Frozen `eval` split (144 papers, 470 questions) remains untouched. No external LLM API calls or frontend code exist yet.
 
 ## Research Modules
 
@@ -142,6 +142,23 @@ $env:HF_HOME = "C:\Users\Shailash\Downloads\scientific_paper_qa\models\hf_cache"
 
 # 4. Ad-hoc single-question within-paper retrieval
 .venv\Scripts\benchqa.exe retrieve --strategy section_aware --method hybrid --paper-id 1603.04513 --query "What dataset is used?" --top-k 5
+```
+
+## Phase 4 Multi-Embedding Comparison CLI (`dev` Only)
+
+```powershell
+# 1. List and inspect verified embedding model profiles
+.venv\Scripts\benchqa.exe list-models
+.venv\Scripts\benchqa.exe inspect-model bge_small_en_v1_5
+
+# 2. Download approved safetensors weights one model at a time (<= 200 MB each)
+$env:HF_HOME = "C:\Users\Shailash\Downloads\scientific_paper_qa\models\hf_cache"
+.venv\Scripts\benchqa.exe download-model bge_small_en_v1_5
+.venv\Scripts\benchqa.exe download-model gte_small
+
+# 3. Run controlled single-factor comparison across all 3 models on 36 dev papers
+$env:HF_HUB_OFFLINE = "1"
+.venv\Scripts\benchqa.exe compare-embeddings --split dev --models all --top-k 3,5,8,10 --quiet --output-dir artifacts/embedding_comparison_dev
 ```
 
 ## Security & Research Integrity

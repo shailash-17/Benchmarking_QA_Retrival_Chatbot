@@ -99,3 +99,23 @@ character-offset windows (`window_overlap_tokens = 32`), embedded individually o
 Limitations of pooled window embeddings: cross-window token attention is not modeled, and tokens
 inside overlap zones contribute proportionally to each window they appear in. Every source token
 is guaranteed to be represented in at least one window (`all_tokens_covered == True`).
+
+## 8. Multi-Embedding Statistical Comparison Protocol (Phase 4)
+
+To compare embedding models fairly on identical `fixed_size` `v1.1.0` chunks (`within_paper`,
+FAISS CPU `IndexFlatIP`):
+
+- **Model-intrinsic preprocessing:** Each model uses its verified tokenizer, `max_seq_length`,
+  native pooling (`mean_tokens` vs. `cls_token`), and official query/document instruction prefixes
+  (`configs/embedding_models.yaml`). `native_pooling` is explicitly distinguished from cross-window
+  aggregation (`token_weighted_mean`).
+- **CPU precision:** Checkpoints stored in `float16` (e.g., `thenlper/gte-small`) are losslessly
+  upcast to `float32` on CPU (`~7.6×` faster inference vs. emulated CPU FP16, `max_diff ≈ 1.6e-4`).
+- **Cluster bootstrap confidence intervals:** Because multiple questions belong to the same paper,
+  pairwise model comparisons (`model_b - model_a`) resample **papers** with replacement
+  (`bootstrap_resamples = 2000`, `confidence_level = 0.95`, `seed = 42`) and report question-level
+  `improved / unchanged / worsened` counts alongside the 95% CI.
+- **Context token reporting:** Retrieved context token counts use the common reference tokenizer
+  (`all-MiniLM-L6-v2` from chunking); model-specific total input tokens are reported separately.
+- **Latency separation:** Search-only FAISS latency is reported separately from batch-amortized
+  end-to-end latency (`query_embed_ms + search_only_ms`).

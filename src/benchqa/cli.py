@@ -872,8 +872,149 @@ def cmd_retrieval_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_list_models(_args: argparse.Namespace) -> int:
+    from benchqa.embeddings.engine import load_model_profiles
+
+    root = find_repo_root()
+    profiles, raw = load_model_profiles(root / "configs" / "embedding_models.yaml")
+    print(
+        json.dumps(
+            {
+                "embedding_version": raw.get("embedding_version"),
+                "models": [
+                    {
+                        "alias": p.alias,
+                        "model_name": p.model_name,
+                        "revision": p.model_revision,
+                        "license": p.license,
+                        "embedding_dim": p.embedding_dim,
+                        "max_seq_length": p.max_seq_length,
+                        "native_pooling": p.native_pooling,
+                        "query_prefix": p.query_prefix,
+                        "estimated_download_mb": p.estimated_download_mb,
+                    }
+                    for p in profiles.values()
+                ],
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_inspect_model(args: argparse.Namespace) -> int:
+    from benchqa.embeddings.engine import load_model_profiles
+
+    root = find_repo_root()
+    profiles, _ = load_model_profiles(root / "configs" / "embedding_models.yaml")
+    if args.alias not in profiles:
+        raise ValueError(f"Unknown model alias '{args.alias}'. Available: {sorted(profiles)}")
+    print(json.dumps(profiles[args.alias].model_dump(mode="json"), indent=2))
+    return 0
+
+
+def cmd_download_model(args: argparse.Namespace) -> int:
+    from benchqa.embeddings.engine import download_model_profile, load_model_profiles
+
+    root = find_repo_root()
+    profiles, raw = load_model_profiles(root / "configs" / "embedding_models.yaml")
+    rt = raw.get("runtime", {})
+    hf_cache_dir = root / rt.get("hf_cache_dir", "models/hf_cache")
+    max_mb = float(rt.get("max_download_mb_per_model", 200.0))
+
+    aliases = list(profiles.keys()) if args.alias == "all" else [args.alias]
+    results = []
+    for alias in aliases:
+        if alias not in profiles:
+            raise ValueError(f"Unknown model alias '{alias}'. Available: {sorted(profiles)}")
+        results.append(download_model_profile(profiles[alias], hf_cache_dir, max_mb=max_mb))
+    print(json.dumps(results if len(results) > 1 else results[0], indent=2))
+    return 0
+
+
+def cmd_compare_embeddings(args: argparse.Namespace) -> int:
+    from benchqa.embeddings.comparison import run_embedding_model_comparison
+    from benchqa.embeddings.engine import load_model_profiles
+
+    root = find_repo_root()
+    base_cfg = load_base_config(repo_root=root)
+    bmk_cfg = load_benchmark_config(repo_root=root)
+    profiles, raw = load_model_profiles(root / "configs" / "embedding_models.yaml")
+    paths = base_cfg.paths.resolve(root)
+
+    if args.split != "dev":
+        raise ValueError("Phase 4 embedding comparison is restricted strictly to `dev`.")
+
+    cmp_cfg = raw.get("comparison", {})
+    rt_cfg = raw.get("runtime", {})
+    if args.models == "all":
+        selected_profiles = list(profiles.values())
+    else:
+        wanted = [x.strip() for x in args.models.split(",") if x.strip()]
+        selected_profiles = []
+        for alias in wanted:
+            if alias not in profiles:
+                raise ValueError(f"Unknown model alias '{alias}'. Available: {sorted(profiles)}")
+            selected_profiles.append(profiles[alias])
+
+    bmk_dir = paths["benchmark_dir"] / bmk_cfg.benchmark_id
+    papers = _load_split_papers(bmk_dir, split="dev", limit=args.limit_papers)
+    allowed_pids = {p.paper_id for p in papers}
+    questions, gold_by_qid = _load_split_questions_and_gold(
+        bmk_dir, split="dev", limit=args.limit_questions, paper_ids=allowed_pids
+    )
+    top_k_vals = (
+        [int(x.strip()) for x in args.top_k.split(",") if x.strip()]
+        if args.top_k
+        else [int(x) for x in cmp_cfg.get("top_k_values", [3, 5, 8, 10])]
+    )
+    out_dir = (
+        Path(args.output_dir)
+        if args.output_dir
+        else root / cmp_cfg.get("output_dir", "artifacts/embedding_comparison_dev")
+    )
+    report = run_embedding_model_comparison(
+        profiles=selected_profiles,
+        papers=papers,
+        questions=questions,
+        gold_by_qid=gold_by_qid,
+        chunk_summary_path=root / cmp_cfg["chunk_summary_file"],
+        embedding_cache_dir=root / cmp_cfg.get("embedding_cache_dir", "cache/embeddings"),
+        index_cache_dir=root / cmp_cfg.get("index_cache_dir", "cache/indexes"),
+        output_dir=out_dir,
+        top_k_values=top_k_vals,
+        coverage_hit_threshold=float(cmp_cfg.get("coverage_hit_threshold", 0.50)),
+        cpu_threads=args.cpu_threads
+        if args.cpu_threads is not None
+        else int(rt_cfg.get("cpu_threads", 2)),
+        batch_size=args.batch_size
+        if args.batch_size is not None
+        else int(rt_cfg.get("batch_size", 16)),
+        bootstrap_resamples=int(cmp_cfg.get("bootstrap_resamples", 2000)),
+        confidence_level=float(cmp_cfg.get("confidence_level", 0.95)),
+        seed=int(cmp_cfg.get("seed", 42)),
+        embedding_version=str(raw.get("embedding_version", "1.1.0")),
+        use_cache=not args.no_cache,
+        show_progress=not args.quiet,
+    )
+    print(
+        json.dumps(
+            {
+                "status": "ok",
+                "output_dir": str(out_dir),
+                "models_evaluated": [m["profile"]["alias"] for m in report["models"]],  # type: ignore[index]
+                "paper_count": report["paper_count"],
+                "question_count": report["question_count"],
+                "runtime": report["runtime"],
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-3)")
+    parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-4)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect-dataset", help="Inspect QASPER Parquet splits and schema")
@@ -998,6 +1139,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_rstats = sub.add_parser("retrieval-stats", help="Display retrieval matrix summary metrics")
     p_rstats.add_argument("--summary-file", default=None)
     p_rstats.set_defaults(func=cmd_retrieval_stats)
+
+    p_lmod = sub.add_parser("list-models", help="List verified embedding model profiles")
+    p_lmod.set_defaults(func=cmd_list_models)
+
+    p_imod = sub.add_parser("inspect-model", help="Inspect one embedding model profile")
+    p_imod.add_argument("alias")
+    p_imod.set_defaults(func=cmd_inspect_model)
+
+    p_dmod = sub.add_parser("download-model", help="Download approved safetensors model weights")
+    p_dmod.add_argument("alias")
+    p_dmod.set_defaults(func=cmd_download_model)
+
+    p_cmp = sub.add_parser(
+        "compare-embeddings", help="Run controlled multi-embedding dev comparison"
+    )
+    p_cmp.add_argument("--split", choices=["dev"], default="dev")
+    p_cmp.add_argument("--models", default="all", help="Comma-separated aliases or 'all'")
+    p_cmp.add_argument("--top-k", default=None)
+    p_cmp.add_argument("--limit-papers", type=int, default=None)
+    p_cmp.add_argument("--limit-questions", type=int, default=None)
+    p_cmp.add_argument("--cpu-threads", type=int, default=None)
+    p_cmp.add_argument("--batch-size", type=int, default=None)
+    p_cmp.add_argument("--output-dir", default=None)
+    p_cmp.add_argument("--no-cache", action="store_true")
+    p_cmp.add_argument("--quiet", action="store_true")
+    p_cmp.set_defaults(func=cmd_compare_embeddings)
 
     return parser
 

@@ -78,7 +78,23 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 4 — Multi-Embedding Comparison, LLM Generation, Judge & Controlled Study (Planned — Awaiting Approval)
+## Phase 4 — Multiple Embedding-Model Comparison (Complete — `dev` Only)
+
+**Goal:** Compare three verified, lightweight CPU-only open-source embedding models (`all-MiniLM-L6-v2`, `BAAI/bge-small-en-v1.5`, `thenlper/gte-small`) on identical `fixed_size` `v1.1.0` chunks across all 36 `dev` papers (124 questions) with paper-level paired bootstrap confidence intervals — without touching `frozen_eval` or calling external LLM APIs.
+
+**Completed Tasks:**
+- [x] Committed Phase 3 baseline locally (`7ad889c`).
+- [x] Verified live Hub revision SHAs, licenses, architectures, native pooling, query instructions, and safetensors download sizes (`bge-small`: `128.18 MB`, `gte-small`: `64.56 MB`, total `192.74 MB <= 400 MB`).
+- [x] Extended `src/benchqa/embeddings/` with `EmbeddingModelProfile`, model-isolated caching, explicit `unload()`, `trust_remote_code=False`, lossless CPU `float32` upcasting, and `comparison.py` (paper-level paired bootstrap).
+- [x] Added CLI commands (`list-models`, `inspect-model`, `download-model`, `compare-embeddings`) and `configs/embedding_models.yaml`.
+- [x] Downloaded models one at a time, smoke-tested both new models, and ran controlled 36-paper `dev` comparison.
+- [x] Verified unit tests, `ruff check`, cache replay, and unchanged frozen benchmark hashes.
+
+**Gate 4 → 5:** User reviews Phase 4 embedding comparison report and approves Phase 5 (live Gemini API verification & answer-generation pilot on `dev`).
+
+---
+
+## Phase 5 — Answer Generation Pilot, Independent Judge & Controlled Study (Planned — Awaiting Approval)
 
 **Planned Tasks:**
 1. **Retrieval dependencies (CPU-only):** Install `faiss-cpu` and `rank-bm25` (`pip install -e ".[retrieval]"`).
