@@ -22,26 +22,25 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 1 — Corpus, Frozen Benchmark & Core Evaluation (Module 1)
+## Phase 1 — Corpus, Frozen Benchmark & Core Evaluation (Module 1 — Complete)
 
-**Goal:** Build the reproducible QASPER corpus, freeze the dev/eval benchmark, implement non-LLM evaluation metrics and baseline retrieval, and verify everything with automated tests.
+**Goal:** Build the reproducible QASPER corpus, freeze the dev/eval benchmark, implement non-LLM evaluation metrics and anti-leakage boundaries, and verify everything with automated tests.
 
-**Planned Tasks:**
-1. **Install verified CPU dependencies** into existing `.venv` (confirming CPU-only PyTorch wheel so no CUDA bloat is downloaded).
-2. **Database & config loader:** Implement `src/benchqa/config.py` (strict YAML + `.env` loader) and SQLite schema initialization.
-3. **Ingestion (`ingestion/`):** Load `allenai/qasper` from Hugging Face Parquet, record exact Hub revision SHA, normalize papers/sections/paragraphs/QA/evidence.
-4. **Corpus (`corpus/`):** Deterministically filter & sample 150–200 English NLP papers with seed pinning; export corpus stats (paper count, section count, paragraph count, answer-type distribution).
-5. **Benchmark (`benchmark/`):** Create `dev` and `frozen_eval` splits (paper-level split to prevent same-paper leakage between dev and eval), emit `benchmark_manifest.json` with SHA-256 checksums.
-6. **Evaluation metrics (`evaluation/`):** Implement QASPER normalization, `Recall@K`, `MRR`, `Exact Match`, `token F1`, and paragraph/offset evidence matching — thoroughly unit tested against hand-computed reference cases.
-7. **Leakage guard tests (`tests/`):** Assert strict separation between `QuestionInput`, `GoldReference`, and `JudgeInput`.
-8. **Baseline smoke check (no LLM yet):** Run a small end-to-end check on `dev` with a single chunker + BM25 to verify retrieval trace persistence and metric outputs.
+**Completed Tasks:**
+- [x] Committed Phase 0 baseline locally (`d1d8239`).
+- [x] Grouped dependencies in `pyproject.toml` and `requirements.txt`; installed **only** Phase 1 core/dataset + dev/test packages into `.venv` (`pip check` clean). Heavy retrieval, LLM, analysis, and API groups deferred.
+- [x] Inspected real `allenai/qasper` Parquet splits (`refs/convert/parquet` pinned at `06806e4608976fc2fac0a090ac425d5b2b29caf4`: train 888, validation 281, test 416).
+- [x] Implemented `src/benchqa/config.py`, `src/benchqa/schemas.py`, `src/benchqa/db.py`, `src/benchqa/ingestion/qasper.py`, `src/benchqa/corpus/builder.py`, `src/benchqa/benchmark/builder.py`, `src/benchqa/evaluation/metrics.py`, and `src/benchqa/cli.py`.
+- [x] Ran live ingestion smoke test (10 papers, 47 questions), then built deterministic 180-paper corpus (`seed=42`, 594 questions, 770 annotations) and frozen paper-level benchmark `qasper_en_180_v1` (36 dev / 144 eval papers) with SQLite persistence.
+- [x] Verified SHA-256 hashes, split isolation, anti-leakage schemas, and 33 passing Pytest tests.
+- [x] Documented evaluation protocol in `docs/evaluation_protocol.md` and CLI commands in `README.md`.
 
 **Exit Criteria:**
-- Reproducible frozen benchmark manifest verified across two clean builds (identical hashes).
-- Unit tests pass for ingestion normalization, splits, evidence mapping, Recall@K, MRR, EM, F1, and anti-leakage checks.
-- No paid APIs used; zero fabricated data.
+- Reproducible frozen benchmark manifest verified (`06da352d2885251ec09f62c10fff9b7ce0d8a82966d95f2d754117a3dc98082a`).
+- 33/33 Pytest tests pass; `ruff check` passes cleanly.
+- No heavy retrieval deps, no CUDA, no API keys requested, no external LLM calls made.
 
-**Gate 1 → 2:** User reviews corpus statistics, split sizes, answer-type breakdown, and approves connecting free-tier Gemini and Groq API keys for live smoke testing.
+**Gate 1 → 2:** User reviews Phase 1 completion report, corpus stats, and approves Phase 2 plan (CPU PyTorch + retrieval deps, chunking, embeddings, retrieval, verified Gemini/Groq model selection & quotas, pilot calibration, and human validation).
 
 ---
 

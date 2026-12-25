@@ -1,12 +1,17 @@
 # BenchQA Module 1 — Corpus & Frozen Benchmark Configuration
-# Values are initial design parameters; nothing is downloaded during Phase 0.
+
+schema_version: "1.0.0"
+benchmark_version: "1.0.0"
+benchmark_id: "qasper_en_180_v1"
 
 dataset:
   name: allenai/qasper
-  # Use native Parquet backend (required for Hugging Face datasets 3.x / 4.x;
-  # legacy qasper.py loading script is deprecated and unsupported).
+  # Use native Parquet backend (required for Hugging Face datasets 3.x / 4.x).
   format: parquet
-  revision: null              # Pin exact Hub commit SHA during Phase 1 build
+  # Pinned immutable Hugging Face Hub commit SHA for refs/convert/parquet.
+  # main branch SHA at inspection time: fdc9d8214fbab5dd782958601db4d678e6934a54
+  # Parquet convert branch SHA (immutable): 06806e4608976fc2fac0a090ac425d5b2b29caf4
+  revision: "06806e4608976fc2fac0a090ac425d5b2b29caf4"
   source_splits:
     - train
     - validation
@@ -14,21 +19,27 @@ dataset:
   domain: nlp_research_papers
 
 corpus:
-  target_paper_count: 180     # Within required 150-200 paper range
+  target_paper_count: 180
   min_papers: 150
   max_papers: 200
   sampling_seed: 42
+  require_title: true
   require_abstract: true
   require_full_text: true
-  require_gold_evidence: true
+  min_paragraphs: 1
+  min_questions: 1
+  require_at_least_one_answerable_question_with_evidence: true
 
 splits:
-  # Paper-level splitting prevents same-paper leakage between dev and frozen eval.
+  # Paper-level splitting prevents same-paper and same-question leakage.
   unit: paper
-  dev_fraction: 0.20          # ~36 papers for debugging, prompts & pilot calibration
-  eval_fraction: 0.80         # ~144 papers for frozen benchmark evaluation
+  dev_paper_count: 36
+  eval_paper_count: 144
+  dev_fraction: 0.20
+  eval_fraction: 0.80
   stratify_by: answer_type_presence
   freeze_manifest: true
+  allow_overwrite_frozen: false
   manifest_filename: benchmark_manifest.json
 
 question_policy:
@@ -39,13 +50,15 @@ question_policy:
     - unanswerable
   primary_eval_filter: answerable_with_evidence
   report_unanswerable_separately: true
+  keep_all_eligible_questions_in_paper: true
 
 retrieval_scope:
-  # Options: "within_paper" (standard QASPER setting) or "cross_paper" (corpus-wide index)
   # Locked per benchmark build; never compare runs across different scopes.
   default: within_paper
 
 evidence_matching:
+  # Primary matching uses stable paragraph_ids mapped from gold evidence.
   primary_method: paragraph_id_overlap
+  # Secondary matching fallback/diagnostic for normalized text overlap.
   secondary_method: normalized_text_overlap
-  secondary_overlap_threshold: 0.50
+  secondary_overlap_threshold: 0.80

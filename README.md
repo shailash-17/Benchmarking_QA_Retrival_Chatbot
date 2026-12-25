@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** Phase 0 (Foundation & Architecture) complete. No datasets, embedding models, or external API calls have been run yet.
+> **Project Status:** Phase 1 (Corpus, Frozen Benchmark & Core Evaluation) complete. Real `allenai/qasper` Parquet data (pinned revision `06806e4608976fc2fac0a090ac425d5b2b29caf4`) has been ingested, frozen into a 180-paper (36 dev / 144 eval) benchmark with SQLite storage, and verified with 33 passing Pytest tests. No heavy retrieval packages, embedding models, or external LLM APIs have been installed or called yet.
 
 ## Research Modules
 
@@ -67,14 +67,39 @@ scientific_paper_qa/
 - [AGENTS.md](AGENTS.md) — mandatory guardrails for coding agents and contributors.
 - [docs/README.md](docs/README.md) — documentation roadmap.
 
-## Setup (Planned for Phase 1 — Not Executed in Phase 0)
+## Phase 1 CLI & Setup
+
+Use the existing `.venv\Scripts\python.exe` (do not recreate):
 
 ```powershell
-# Use the existing virtual environment (do not recreate)
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
-# Populate GEMINI_API_KEY and GROQ_API_KEY in .env before Phase 2/judge runs
+# 1. Install Phase 1 core/dataset + dev/test dependencies only
+.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.venv\Scripts\python.exe -m pip check
+
+# 2. Inspect real allenai/qasper Parquet splits and schema
+.venv\Scripts\benchqa.exe inspect-dataset
+
+# 3. Run real-data ingestion & evidence-mapping smoke test (5 papers/split)
+.venv\Scripts\benchqa.exe smoke-test --limit-per-split 5
+
+# 4. Build deterministic 180-paper corpus (seed=42)
+.venv\Scripts\benchqa.exe build-corpus
+
+# 5. Build frozen paper-level benchmark (36 dev / 144 eval) + SQLite DB
+.venv\Scripts\benchqa.exe build-benchmark
+
+# 6. Validate SHA-256 hashes, split isolation, and anti-leakage schemas
+.venv\Scripts\benchqa.exe validate-benchmark
+
+# 7. Display corpus & benchmark statistics from disk
+.venv\Scripts\benchqa.exe stats
+
+# 8. Run automated test suite and linter
+.venv\Scripts\python.exe -m pytest -v
+.venv\Scripts\python.exe -m ruff check src tests
 ```
+
+Heavy retrieval (`[retrieval]`), LLM (`[llm]`), analysis (`[analysis]`), and API (`[api]`) dependency groups remain deferred to Phases 2–3. See [docs/evaluation_protocol.md](docs/evaluation_protocol.md) for metric and evidence-mapping definitions.
 
 ## Security & Research Integrity
 

@@ -10,7 +10,7 @@ Root-level foundational documents:
 
 Planned documentation to add in later phases:
 
-- `docs/evaluation_protocol.md` (Phase 1) — exact Recall@K, MRR, EM, F1 definitions and QASPER normalization rules.
+- [evaluation_protocol.md](evaluation_protocol.md) (Phase 1) — exact Recall@K, MRR, EM, F1 definitions, evidence mapping, and QASPER normalization rules.
 - `docs/annotation_guidelines.md` (Phase 2) — human faithfulness rubric, label definitions, and tie-breaking examples.
 - `docs/experiment_report.md` (Phase 2/3) — methodology, measured tables, gap analysis, and limitations.
 - `docs/reproducibility.md` (Phase 3) — clean-clone reproduction guide and dataset/model attribution.

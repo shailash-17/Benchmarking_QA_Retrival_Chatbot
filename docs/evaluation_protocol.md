@@ -1,0 +1,74 @@
+# BenchQA Evaluation Protocol (Phase 1)
+
+This document defines the exact Phase 1 retrieval and answer quality metrics implemented in
+[metrics.py](../src/benchqa/evaluation/metrics.py) and evidence-mapping rules implemented in
+[builder.py](../src/benchqa/corpus/builder.py).
+
+## 1. Core Distinction: Answer Agreement vs. Faithfulness
+
+- **Evidence Recall@K & MRR** measure whether the retriever surfaces the gold supporting paragraphs
+  annotated in QASPER.
+- **Exact Match (EM) & Token-level F1** measure surface lexical agreement between a candidate answer
+  and human-authored reference answers.
+- **Faithfulness** (whether a generated answer's claims are actually grounded in the retrieved
+  context) is **NOT** measured by QASPER reference answers, EM, or F1. It will be evaluated in
+  Phase 2 via an independent LLM-as-judge validated against genuine human annotations.
+
+## 2. Text Normalization
+
+Before computing EM or Token F1, strings pass through `normalize_text`:
+
+1. Convert to lowercase.
+2. Remove ASCII punctuation (`string.punctuation`).
+3. Remove English articles (`a`, `an`, `the`) as whole words.
+4. Collapse consecutive whitespace to a single space and strip leading/trailing spaces.
+
+## 3. Evidence-to-Paragraph Mapping (QASPER)
+
+Every canonical paper preserves:
+- Abstract paragraph ID: `<paper_id>::abs::0`
+- Body paragraph IDs: `<paper_id>::s<section_index>::p<paragraph_index>`
+
+Each annotated `evidence` and `highlighted_evidence` string is mapped deterministically in order:
+
+1. `matched_non_paragraph_marker` — matches QASPER figure/table markers (e.g., `FLOAT SELECTED:`).
+   Retains `matched_paragraph_ids = []` so float references are accounted for honestly.
+2. `matched_exact` — unique stripped exact match against a paragraph.
+3. `matched_normalized` — unique exact match after lowercasing, punctuation stripping, and
+   whitespace normalization.
+4. `matched_substring` — unique substring match (guarded to normalized length >= 15 chars).
+5. `matched_normalized` (token containment fallback) — unique paragraph whose token set contains
+   >= 80% of the evidence tokens (requires >= 5 evidence tokens).
+6. `matched_section_header` — exact normalized match against a section title (not a paragraph).
+   Retains `matched_paragraph_ids = []`.
+7. `ambiguous` — multiple equally strong paragraph matches (all candidates recorded).
+8. `unmatched` — no match found (recorded explicitly for auditability).
+
+## 4. Evidence Retrieval Metrics
+
+Let `G` be the set of unique gold paragraph IDs derived from `evidence` (not `highlighted_evidence`)
+across a question's annotations, and let `top_k` be the top-`K` retrieved chunks ordered by
+`(rank, chunk_id)`.
+
+- **Evidence Recall@K:**
+  $$\text{Recall@K} = \frac{\left|\left(\bigcup_{c \in \text{top}_K} \text{paragraphs}(c)\right) \cap G\right|}{|G|}$$
+  Set union guarantees overlapping chunks **never double-count** a gold paragraph.
+- **Mean Reciprocal Rank (MRR):**
+  Find the smallest 1-indexed position $r$ (within `top_k` when `k` is set) such that
+  $\text{paragraphs}(c_r) \cap G \neq \emptyset$. Return $1/r$, or $0$ if no hit occurs.
+- **Undefined case:** If `G` is empty (e.g., unanswerable questions or float-only/section-header
+  evidence), both metrics return `MetricResult(value=None, defined=False, reason="no_gold_evidence")`
+  and are counted separately by `aggregate_metrics`.
+
+## 5. Answer Quality Metrics
+
+- **Exact Match (EM):** `1.0` if `normalize_text(prediction) == normalize_text(ref)` for any valid
+  reference candidate across human annotations, else `0.0`.
+- **Token-level F1:** Multiset (bag-of-words) overlap F1 maximized across all valid human reference
+  candidates:
+  $$P = \frac{|T_p \cap T_r|}{|T_p|}, \quad R = \frac{|T_p \cap T_r|}{|T_r|}, \quad F_1 = \frac{2PR}{P+R}$$
+- **Multiple human annotations:** Multi-span extractive answers within a single annotation are
+  joined with spaces; EM and Token F1 take the **maximum** score across annotators (matching
+  standard QASPER/SQuAD evaluation).
+- **Unanswerable questions:** Evaluated separately for abstention behavior; `exact_match` and
+  `token_f1` return `MetricResult(value=None, defined=False, reason="unanswerable_question")`.
