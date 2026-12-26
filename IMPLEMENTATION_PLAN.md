@@ -197,6 +197,35 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
+## Phase 7B.3 — `K=8` Human Validation & Judge Acceptance (Complete — Recommendation: `INCONCLUSIVE`)
+
+- [x] **Artifacts (`artifacts/human_validation_k8_results_v1/`, kept separate from prior `K=5` `v1`/`v2`/`v3`):** Validated & strictly imported both shuffled workbooks (`48/48`, `0` errors, `0` leaks, sheet protection intact).
+- [x] **Provenance anomaly & class collapse:** `annotator_01_filled.xlsx` and `annotator_02_filled.xlsx` had **`24/24` exact comment matches** (`sim=1.0000`) and single-class human labels (`16/16` `supported`, `8/8` `abstention_appropriate=True`), leaving HH κ undefined, HJ κ=`0.0`, Macro F1 restricted to `1` class (`0.9333`), and unsupported recall untestable.
+- [x] **HJ agreement (`n=16` subst., `n=8` abst.):** Substantive exact **`0.8750`** (`14/16`), abstention exact **`0.7500`** (`6/8`). Raw evidence checks confirmed `faithfulness_judge_v1` caught real facts on **3 of 4 disagreements** (`HVK8_4DD5DFF55D`, `HVK8_746A4C3BDC`, `HVK8_F2C90E34A0`).
+- [x] **Pre-registered policy outcome:** **`D. INCONCLUSIVE`** (faculty mentor review remains `pending`; Phase 7C NOT automatically authorized; zero live API calls, `$0.00`).
+
+---
+
+## Phase 7B.1 — Fresh `K=8` Judge Validation Readiness (Offline Prep Complete — Awaiting Approval)
+
+- [x] Finalized documentation status: Phase 6 technical implementation complete; Phase 7B offline & statistical review complete; human-validation limitations disclosed; `faithfulness_judge_v1` retained provisionally (official gate NOT unconditionally passed).
+- [x] Constructed deterministic fresh **`24`-Q / `24`-paper** `dev` `K=8` sample manifest (`artifacts/phase7b1_k8_val_plan/dev_k8_24_fresh_manifest.json`, SHA-256 `46856952bdb3f7ae2f385000a9340c02ccd467e4a3637bd2dc00372d7f8ef80c`; `extractive: 9`, `abstractive: 6`, `yes_no: 6`, `unanswerable: 3`; `18` disjoint papers; `0` overlap with old pilot or `frozen_eval`; `24/24` FAISS indexes ready on disk; `0/24` gen/judge cache hits).
+- [x] Authored protected XLSX workflow spec, pre-registered statistical evaluation & judge acceptance policy, account quota verification instructions, and updated Phase 7C budget (`docs/phase7b1_k8_validation_protocol.md`).
+- [x] **Phase 7B.2 pilot executed (`artifacts/phase7b2_k8_dev_pilot/`):** `24/24` Gemini `K=8` generations (`25/30` live attempts, `66,053` tok, `$0.00`), `24/24` semantically valid Groq `K=8` judgments (`24/30` live attempts, `75,695` tok, `$0.00`), and two protected blind XLSX workbooks exported (`artifacts/human_validation_k8_dev/annotator_{01,02}.xlsx`, zero judge/gold leaks).
+- [ ] **Awaiting independent evaluators:** Complete both `K=8` blind XLSX workbooks (never share judge outputs!) before running strict XLSX-to-CSV import, agreement analysis, and deciding on Phase 7C.
+
+---
+
+## Phase 7B — Human Validation & Final Judge Readiness (`v3` Final Review Complete; Provenance Anomaly Disclosed)
+
+**`v3` Final Review (`artifacts/human_validation_results_v3/`, [docs/human_validation_findings.md](docs/human_validation_findings.md); `v1` & `v2` preserved untouched):**
+- [x] Recorded project owner's self-reported independence declarations separately from observed identical `annotator_01`/`annotator_02` records (`24/24` exact comment matches in G0 & G1) and drafted 7-item provenance confirmation checklist.
+- [x] Fixed `src/benchqa/validation/agreement.py` (+ regression tests): single-observed-class `cohens_kappa` returns `defined=False` even with explicit `labels=`; zero-TP reference-supported classes get `F1 = 0.0` (never dropped from `macro_f1`).
+- [x] Recalculated `v3` metrics (no label changes): G0 Macro F1 `0.9524 → 0.4762` (`2` classes), G1 Macro F1 `0.5952 → 0.3968` (`3` classes); `faithfulness_judge_v1` retained provisionally with explicit limitations (not unqualifiedly approved; judge `v2` NOT executed).
+- [ ] **Remaining blockers:** Resolve provenance checklist (or commit to fresh `K=8` independent human validation audit), verify live free-tier quotas, and approve Phase 7C execution.
+
+---
+
 ## Phase 7B/7C — Human Validation, Judge Calibration & Frozen Generation/Judging (Planned — Awaiting Approval)
 
 **Planned Tasks:**

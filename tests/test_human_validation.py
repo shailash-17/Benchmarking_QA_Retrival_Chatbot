@@ -201,3 +201,40 @@ def test_agreement_metrics_and_undefined_kappa_edge_cases() -> None:
     assert bin_agr == 1.0
     assert pw["abstention_appropriateness"]["n"] == 1
     assert pw["abstention_appropriateness"]["exact_percent_agreement"]["value"] == 0.0
+
+
+def test_single_shared_class_with_explicit_labels_and_macro_f1_zero_pred_class() -> None:
+    """Regression: explicit 3-class labels must still yield undefined kappa when single class,
+    and missed reference-supported classes (pred=0, prec=None) must get F1=0.0 in macro F1.
+    """
+    from benchqa.validation.agreement import confusion_matrix_and_classification
+
+    deg_explicit = cohens_kappa(
+        ["supported", "supported", "supported"],
+        ["supported", "supported", "supported"],
+        labels=["unsupported", "partially_supported", "supported"],
+    )
+    assert deg_explicit["defined"] is False
+    assert deg_explicit["value"] is None
+    assert deg_explicit["observed_agreement"] == 1.0
+    assert deg_explicit["reason"] == "single_observed_class_both_evaluators"
+
+    deg_abst = cohens_kappa([True, True], [True, True], labels=[False, True])
+    assert deg_abst["defined"] is False
+    assert deg_abst["value"] is None
+
+    # Class 'partially_supported' has support=1, predicted=0 -> prec=None, rec=0.0, f1=0.0
+    # Class 'unsupported' has support=0, predicted=0 -> excluded from macro F1
+    cm = confusion_matrix_and_classification(
+        ["supported", "supported", "partially_supported"],
+        ["supported", "supported", "supported"],
+        labels=["unsupported", "partially_supported", "supported"],
+    )
+    assert cm["per_class"]["partially_supported"]["precision"] is None
+    assert cm["per_class"]["partially_supported"]["recall"] == 0.0
+    assert cm["per_class"]["partially_supported"]["f1"] == 0.0
+    assert cm["macro_f1_classes_included"] == ["partially_supported", "supported"]
+    assert cm["macro_f1_classes_excluded"] == ["unsupported"]
+    # supported F1 = 2*(2/3*1)/(2/3+1) = 0.8; macro_f1 = (0.8 + 0.0) / 2 = 0.4
+    assert cm["macro_f1"] == 0.4
+

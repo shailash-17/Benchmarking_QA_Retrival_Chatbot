@@ -43,12 +43,16 @@ def cohens_kappa(
     if n == 0 or len(y_b) != n:
         return {"value": None, "defined": False, "n": 0, "reason": "empty_or_mismatched"}
     cats = list(labels) if labels is not None else sorted(set(y_a) | set(y_b), key=str)
-    if len(cats) < 2:
+    observed_cats = set(y_a) | set(y_b)
+    if len(cats) < 2 or len(observed_cats) < 2:
+        po = sum(1 for a, b in zip(y_a, y_b, strict=True) if a == b) / n
         return {
             "value": None,
             "defined": False,
             "n": n,
-            "reason": "single_class_degenerate_expected_agreement",
+            "observed_agreement": round(po, 4),
+            "expected_agreement": 1.0,
+            "reason": "single_observed_class_both_evaluators",
         }
     po = sum(1 for a, b in zip(y_a, y_b, strict=True) if a == b) / n
     ca = Counter(y_a)
@@ -130,7 +134,9 @@ def confusion_matrix_and_classification(
             mat[idx[r]][idx[p]] += 1
 
     per_class: dict[str, dict[str, object]] = {}
-    defined_f1s: list[float] = []
+    supported_f1s: list[float] = []
+    included_classes: list[str] = []
+    excluded_classes: list[str] = []
     for i, lab in enumerate(lab_list):
         tp = mat[i][i]
         fn = sum(mat[i]) - tp
@@ -141,12 +147,17 @@ def confusion_matrix_and_classification(
         rec = (tp / support) if support > 0 else None
         if prec is not None and rec is not None and (prec + rec) > 0:
             f1: float | None = 2 * prec * rec / (prec + rec)
-        elif support > 0 and pred_count > 0:
+        elif support > 0:
+            # Genuine reference instances exist with zero true positives (even when
+            # predicted == 0 and precision is undefined): F1 is 0.0, NEVER dropped from macro F1.
             f1 = 0.0
         else:
             f1 = None
         if support > 0 and f1 is not None:
-            defined_f1s.append(f1)
+            supported_f1s.append(f1)
+            included_classes.append(lab)
+        else:
+            excluded_classes.append(lab)
         per_class[lab] = {
             "support": support,
             "predicted": pred_count,
@@ -159,8 +170,13 @@ def confusion_matrix_and_classification(
         "labels": lab_list,
         "matrix_rows_ref_cols_pred": mat,
         "per_class": per_class,
-        "macro_f1": round(sum(defined_f1s) / len(defined_f1s), 4) if defined_f1s else None,
-        "macro_f1_classes_defined": len(defined_f1s),
+        "macro_f1": round(sum(supported_f1s) / len(supported_f1s), 4) if supported_f1s else None,
+        "macro_f1_classes_defined": len(supported_f1s),
+        "macro_f1_classes_included": included_classes,
+        "macro_f1_classes_excluded": excluded_classes,
+        "macro_f1_definition": (
+            "unweighted_mean_over_reference_supported_classes_with_zero_tp_f1_set_to_zero"
+        ),
     }
 
 
