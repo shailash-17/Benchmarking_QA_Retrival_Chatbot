@@ -23,7 +23,7 @@ Integrated Phase 8B's schema `2.0.0` dashboard artifact (`artifacts/phase8b_fina
 ## Verification
 - Backend: `136 passed` (`tests/test_phase10_3_api.py`, `tests/test_phase9_api.py`, and all prior suites), Ruff clean, `pip check` clean.
 - Frontend: `npm run typecheck`, `npm run lint`, `npm run test` (`9/9` passed), `npm run build`, `npm audit` (`0` vulnerabilities), `npm audit --omit=dev` (`0` vulnerabilities), secret scan `SECRET_HITS: []`.
-- Browser visual verification & screenshots: **BLOCKED** (`chrome_devtools` `list_pages` timed out after 60s waiting for Chrome remote debugging approval; no screenshots fabricated). Pre-existing local listeners found on `127.0.0.1:8000` (PID `10868`) and `127.0.0.1:5173` (PID `33032`); restart port `8000` so it serves `v0.10.3`.
+- Browser visual verification & screenshots: **COMPLETE in Phase 10.4** ([phase10_4_visual_acceptance.md](phase10_4_visual_acceptance.md)) — `25` genuine screenshots + SHA-256 manifest archived under `artifacts/phase10_3_dashboard/screenshots/`.
 - Zero live Gemini/Groq/judge calls, `$0.00` expenditure, localhost-only (`127.0.0.1:8000` / `127.0.0.1:5173`).
 
 ## Startup Instructions

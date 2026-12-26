@@ -71,7 +71,14 @@ export function ReportsGalleryPage() {
               </div>
             </div>
             <div className="bg-white p-3">
-              <img src={url} alt={chart.title} loading="lazy" className="h-auto w-full rounded" />
+              <img
+                src={url}
+                alt={chart.title}
+                width={760}
+                height={440}
+                loading="lazy"
+                className="h-auto w-full rounded"
+              />
             </div>
           </figure>
         );

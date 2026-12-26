@@ -344,7 +344,7 @@ export function EmbeddingsEfficiencyPage() {
           note,
           'Search-only latency (~0.15–0.20 ms/query) measures FAISS IndexFlatIP scoring on cached indexes; it excludes offline CPU document embedding time, query encoding, and cold model initialization.',
           'all-MiniLM-L6-v2 has a 256-token max sequence length, so 3,204/3,352 chunks used token-safe sliding windows + token-weighted mean pooling. BGE-small and GTE-small support 512 tokens (0 windowed chunks).',
-          'Do not claim an optimal end-to-end QA model/configuration before Phase 7C evaluates answer correctness and faithfulness.',
+          'Objective end-to-end answer quality is evaluated in Phase 7C-C (Option C) for MiniLM Dense vs BM25 vs Hybrid RRF only; BGE-small and GTE-small were not run through LLM generation, and faithfulness remains NOT EVALUATED.',
         ]}
       />
     </div>

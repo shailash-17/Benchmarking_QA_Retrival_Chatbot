@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** **Phase 10.3 Final FastAPI (`v0.10.3`) & React Dashboard v2 Integration COMPLETE ([docs/phase10_3_dashboard_integration.md](docs/phase10_3_dashboard_integration.md), `19` endpoints, `27` allowlisted SVGs, `136` backend tests, `0` npm vulnerabilities).** **Phase 8B (`4bbd0c5`)** & **Phase 7C-C Stage 2 (`cd0fc41`, `288/288` jobs on `gemini-3.5-flash-lite`, `311/332` attempts, `0` Groq/judge calls, `$0.00` estimated; faithfulness `NOT_EVALUATED` / `null`) COMPLETE.** Phase 11 public release preparation awaits owner review.
+> **Project Status:** **Phase 10.4 Real-Browser Visual Acceptance PASS ([docs/phase10_4_visual_acceptance.md](docs/phase10_4_visual_acceptance.md), `8` routes × desktop/tablet/mobile, `25` genuine screenshots, `0` console/network/CORS errors).** **Phase 10.3 (`9f78fc8`, FastAPI `v0.10.3` + React Dashboard v2, `136` backend tests, `10` frontend tests, `0` npm vulnerabilities), Phase 8B (`4bbd0c5`), & Phase 7C-C Stage 2 (`cd0fc41`, `288/288` jobs on `gemini-3.5-flash-lite`, `$0.00` estimated; faithfulness `NOT_EVALUATED` / `null`) COMPLETE.** Phase 11 public release preparation awaits owner approval.
 
 ## Research Modules
 

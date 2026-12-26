@@ -71,6 +71,15 @@ describe('SafeMarkdown security', () => {
     expect(screen.getByText('Macro F1 (Union*)').tagName).toBe('CODE');
     expect(container.textContent).not.toContain('`');
   });
+
+  it('renders numbered markdown items as an ordered list', () => {
+    const { container } = render(
+      <SafeMarkdown markdown={'1. First limitation.\n2. Second limitation.'} />,
+    );
+    const ol = container.querySelector('ol');
+    expect(ol).not.toBeNull();
+    expect(ol?.querySelectorAll('li').length).toBe(2);
+  });
 });
 
 describe('API client & isolated page states (mocked exclusively in tests)', () => {

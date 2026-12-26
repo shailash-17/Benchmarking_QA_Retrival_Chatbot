@@ -142,7 +142,15 @@ export function DashboardLayout({ health, healthError, children }: DashboardLayo
               <StatusBadge tone="pending" label="Checking API…" compact />
             )}
             <StatusBadge tone="warning" label="Judge: INCONCLUSIVE" compact />
-            <StatusBadge tone="pending" label="Phase 7C: Pending" compact />
+            <StatusBadge
+              tone={health?.phase7c_status === 'completed' ? 'success' : 'pending'}
+              label={
+                health?.phase7c_status === 'completed'
+                  ? 'Phase 7C-C: Completed'
+                  : 'Phase 7C: Pending'
+              }
+              compact
+            />
           </div>
         </header>
 
