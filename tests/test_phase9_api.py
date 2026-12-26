@@ -37,6 +37,10 @@ def test_health_benchmark_and_phase7c_pending() -> None:
         assert bs["dev_papers"] == 36
         assert bs["eval_papers"] == 144
         assert bs["primary_eval_eligible_count"] == 400
+        assert (
+            bs["manifest_sha256"]
+            == "06da352d2885251ec09f62c10fff9b7ce0d8a82966d95f2d754117a3dc98082a"
+        )
 
         p7c = client.get("/api/experiments/phase7c")
         assert p7c.status_code == 200

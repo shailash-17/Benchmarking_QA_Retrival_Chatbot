@@ -16,6 +16,8 @@ from benchqa.api.schemas import (
     PaperSummaryItem,
 )
 from benchqa.api.services.artifacts import ResearchArtifactService
+from benchqa.benchmark.builder import benchmark_content_hash
+from benchqa.schemas import BenchmarkManifest
 
 router = APIRouter(prefix="/api/benchmark", tags=["benchmark"])
 
@@ -35,12 +37,15 @@ def benchmark_summary(
     eval_p = int(eval_c.get("paper_count") or meta.get("paper_count_eval") or 144)
     dev_q = int(dev_c.get("question_count") or bmk.get("dev_question_count") or 124)
     eval_q = int(eval_c.get("question_count") or meta.get("question_count_eval") or 470)
+    manifest_sha = str(bmk.get("content_sha256") or bmk.get("manifest_content_sha256") or "")
+    if not manifest_sha:
+        manifest_sha = benchmark_content_hash(BenchmarkManifest.model_validate(bmk))
     return BenchmarkSummaryResponse(
         benchmark_id=str(bmk.get("benchmark_id", "qasper_en_180_v1")),
         benchmark_version=str(bmk.get("benchmark_version", "1.0.0")),
-        dataset_source=str(bmk.get("dataset_repo") or "allenai/qasper"),
+        dataset_source=str(bmk.get("dataset_repo") or bmk.get("dataset_name") or "allenai/qasper"),
         dataset_revision=bmk.get("dataset_revision"),  # type: ignore[arg-type]
-        manifest_sha256=str(bmk.get("content_sha256") or bmk.get("manifest_content_sha256") or ""),
+        manifest_sha256=manifest_sha,
         total_papers=dev_p + eval_p,
         total_questions=dev_q + eval_q,
         dev_papers=dev_p,

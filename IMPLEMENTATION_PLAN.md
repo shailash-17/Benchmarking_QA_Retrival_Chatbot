@@ -197,7 +197,17 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 9 — FastAPI Backend (Complete — Localhost-Only, Read-Only, `$0.00`)
+## Phase 10 — Professional React Research Dashboard (Complete — Localhost-Only, `$0.00`)
+
+- [x] Corrected Phase 9 dense retrieval latency attribution (`queue_wait`, `model_load`, `query_embedding`, `index_load`, `search`, `end_to_end`), regenerated `openapi_v0_9_0.json`, added timing regression test (`114/114` pytest passed), and committed Phase 9 locally (`cfa698e`).
+- [x] Built modular React + Vite + TypeScript + Tailwind CSS + Recharts + React Router + Lucide dashboard under `frontend/` with strict typing, zero hardcoded metrics, safe pure-React Markdown & `<img>` SVG rendering, and responsive navy sidebar layout.
+- [x] Implemented all 7 core research pages + Charts & Findings viewer (`/`, `/retrieval`, `/chunking`, `/embeddings`, `/validation`, `/experiments`, `/sandbox`, `/reports`), connected to live FastAPI endpoints with honest `Pending`, `Undefined`, and `INCONCLUSIVE` states.
+- [x] Authored `docs/frontend_guide.md` and `scripts/start_benchqa.ps1` launcher; updated `README.md`, `ARCHITECTURE.md`, and `docs/api_reference.md`.
+- [ ] **Awaiting approval:** Review Phase 10 completion report before committing Phase 10 locally or authorizing Phase 7C.
+
+---
+
+## Phase 9 — FastAPI Backend (Complete — Localhost-Only, Read-Only, `$0.00`, Commit `cfa698e`)
 
 - [x] Committed Phase 8A baseline locally (`c8e680a`).
 - [x] Installed minimal dependencies (`fastapi 0.168.5`, `uvicorn 0.58.0`, `starlette 1.11.2`; `pip check` clean; zero upgrades to ML packages).

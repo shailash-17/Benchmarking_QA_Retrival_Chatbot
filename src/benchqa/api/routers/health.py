@@ -9,6 +9,8 @@ from benchqa.api.dependencies import get_artifacts, get_db, get_settings
 from benchqa.api.schemas import HealthResponse, Phase7CStatusResponse
 from benchqa.api.services.artifacts import ResearchArtifactService
 from benchqa.api.services.db import ReadOnlyDatabaseService
+from benchqa.benchmark.builder import benchmark_content_hash
+from benchqa.schemas import BenchmarkManifest
 
 router = APIRouter(tags=["health", "experiments"])
 
@@ -31,7 +33,10 @@ def health_check(
         idx_valid = bool(bmk_meta.get("frozen_indexes_valid", False))
         p7c_status = str(dict(dash.get("phase7c_end_to_end", {})).get("status", "pending"))  # type: ignore[arg-type]
         bmk_m = artifacts.get_benchmark_manifest()
-        bmk_valid = bool(bmk_m.get("content_sha256") or bmk_m.get("manifest_content_sha256"))
+        bmk_sha = str(bmk_m.get("content_sha256") or bmk_m.get("manifest_content_sha256") or "")
+        if not bmk_sha:
+            bmk_sha = benchmark_content_hash(BenchmarkManifest.model_validate(bmk_m))
+        bmk_valid = len(bmk_sha) == 64
     return HealthResponse(
         status="ok" if (art_ok and db_ok) else "degraded",
         api_version=API_VERSION,
