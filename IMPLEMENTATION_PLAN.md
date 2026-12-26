@@ -143,6 +143,22 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
+## Phase 6.2 — Controlled Top-K Retrieval-to-Answer Experiment (G3 — Complete, `dev` Only)
+
+**Goal:** Test single-factor Top-K (`K=5` vs. `K=8` vs. `K=10`) with locked `qa_grounded_v1` prompt, `max_input_context_tokens=4096`, `drop_tail_chunks`, and exact `cache_key` isolation.
+
+**Completed Tasks:**
+- [x] Committed Phase 6.1 locally (`1e642e5`), verified rotated `GEMINI_API_KEY`, added citation-completeness and live-vs-historical token accounting.
+- [x] Retrieval-only preflight (`artifacts/g3_topk_preflight/`): `g0_k5_exact_reproduction=true`, `prefix_ordering_valid=true`, `0` packing exclusions across K5/K8/K10, `1` identical context reused between K8 and K10.
+- [x] Exported separate blind G1 challenge worksheet (`artifacts/human_validation_g1_challenge/`, `HVG1_...`).
+- [x] Executed live G3-K8 generation (`24/24`, `26/60` attempts incl. smoke) + Groq judging (`24/24`, `25/60` attempts, `14/24 = 58.33%` supported, `0` unsupported) + replay verification (`0` live calls/tokens).
+- [x] Executed live G3-K10 generation (`24/24`, `25` live attempts reusing `1` K8 hit → `51/60` cumulative Gemini attempts) + replay verification.
+- [x] Executed live G3-K10 Groq judging after `00:00 UTC` reset (`24/24`, `23` new live attempts + `1` reused K8 hit → `48/60` cumulative Phase 6.2 Groq attempts; caught `2` judge abstention-labeling slips via validator) + replay verification (`0` live calls/tokens).
+- [x] Finalized 3-way comparison (`K8 vs K5`, `K10 vs K5`, `K10 vs K8`) and newly-retrieved-evidence gap analysis (`artifacts/g3_comparison_final_dev/`).
+- [ ] **Pending user input:** Genuine human annotations remain pending on both G0 (`HV_...`) and G1 challenge (`HVG1_...`) blind worksheets.
+
+---
+
 ## Phase 7 — Controlled Experiments & Final Frozen Evaluation (Planned — Awaiting Approval)
 
 **Planned Tasks:**

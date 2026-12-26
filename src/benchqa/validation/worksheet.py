@@ -48,6 +48,7 @@ def _format_evidence_text(judge_input: JudgeInput) -> str:
 def build_blind_worksheet_items(
     judge_inputs: Sequence[JudgeInput],
     seed: int = 42,
+    id_prefix: str = "HV",
 ) -> list[BlindAnnotationItem]:
     """Deterministically shuffle pilot items into blind annotation records."""
     ordered = sorted(judge_inputs, key=lambda x: x.question_id)
@@ -57,7 +58,7 @@ def build_blind_worksheet_items(
 
     items: list[BlindAnnotationItem] = []
     for display_idx, ji in enumerate(shuffled, start=1):
-        stable_id = f"HV_{sha256_text(ji.question_id)[:10].upper()}"
+        stable_id = f"{id_prefix}_{sha256_text(ji.question_id)[:10].upper()}"
         items.append(
             BlindAnnotationItem(
                 annotation_item_id=stable_id,
@@ -81,10 +82,11 @@ def export_blind_worksheets(
     judge_inputs: Sequence[JudgeInput],
     output_dir: Path,
     seed: int = 42,
+    id_prefix: str = "HV",
 ) -> dict[str, object]:
     """Write blind CSV and JSON worksheets plus deterministic manifest."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    items = build_blind_worksheet_items(judge_inputs, seed=seed)
+    items = build_blind_worksheet_items(judge_inputs, seed=seed, id_prefix=id_prefix)
 
     csv_path = output_dir / "blind_worksheet.csv"
     with csv_path.open("w", encoding="utf-8", newline="") as handle:

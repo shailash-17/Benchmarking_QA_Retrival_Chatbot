@@ -1219,6 +1219,9 @@ def cmd_run_pilot(args: argparse.Namespace) -> int:
     if getattr(args, "rpd_limit", None) is not None:
         gen_cfg = gen_cfg.model_copy(update={"requests_per_day": int(args.rpd_limit)})
 
+    if getattr(args, "top_k", None) is not None:
+        pilot_cfg = dict(pilot_cfg)
+        pilot_cfg["top_k"] = int(args.top_k)
     selected, gold_by_qid, chunks_by_qid, ret_meta_by_qid, chunks_by_id, para_lens, paths = (
         _load_pilot_inputs(root, pilot_cfg)
     )
@@ -1332,15 +1335,6 @@ def _load_judge_pilot_inputs(root: Path, judge_pilot_cfg: dict):
                 raw_c = json.loads(line)
                 chunks_by_id[str(raw_c["chunk_id"])] = raw_c
 
-    gen_results = load_cached_generation_results(
-        paths["db_path"],
-        selected_qids,
-        prompt_version=str(gen_summary["prompt_version"]),
-    )
-    judge_inputs = build_judge_inputs_from_cached_generations(
-        selected_qs, gen_results, chunks_by_id
-    )
-
     gen_rows_by_qid: dict[str, dict[str, object]] = {}
     per_q_gen = src_gen_dir / "pilot_per_question.jsonl"
     if per_q_gen.is_file():
@@ -1349,6 +1343,25 @@ def _load_judge_pilot_inputs(root: Path, judge_pilot_cfg: dict):
                 if line.strip():
                     r = json.loads(line)
                     gen_rows_by_qid[str(r["question_id"])] = r
+
+    cache_keys_by_qid = {
+        qid: str(r["cache_key"]) for qid, r in gen_rows_by_qid.items() if r.get("cache_key")
+    }
+    if len(cache_keys_by_qid) == len(selected_qids):
+        from benchqa.evaluation.judge_runner import load_cached_generation_results_by_cache_keys
+
+        gen_results = load_cached_generation_results_by_cache_keys(
+            paths["db_path"], cache_keys_by_qid
+        )
+    else:
+        gen_results = load_cached_generation_results(
+            paths["db_path"],
+            selected_qids,
+            prompt_version=str(gen_summary["prompt_version"]),
+        )
+    judge_inputs = build_judge_inputs_from_cached_generations(
+        selected_qs, gen_results, chunks_by_id
+    )
 
     return judge_inputs, gen_rows_by_qid, gold_by_qid, paths
 
@@ -1736,6 +1749,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rp.add_argument("--limit", type=int, default=None)
     p_rp.add_argument("--max-requests", type=int, default=None)
     p_rp.add_argument("--prompt-version", default=None)
+    p_rp.add_argument("--top-k", type=int, default=None)
     p_rp.add_argument("--rpd-limit", type=int, default=None)
     p_rp.add_argument("--output-dir", default=None)
     p_rp.add_argument("--no-cache", action="store_true")

@@ -209,6 +209,7 @@ def evaluate_pilot_results(
 
     cit_non_abst_total = 0
     cit_non_abst_valid = 0
+    cit_non_abst_complete = 0
     cit_abst_total = 0
     cit_abst_valid = 0
 
@@ -217,11 +218,14 @@ def evaluate_pilot_results(
     ret_latencies: list[float] = []
     complete_live_latencies: list[float] = []
     complete_cached_latencies: list[float] = []
-    in_tok_total = 0
-    out_tok_total = 0
+    hist_in_tok_total = 0
+    hist_out_tok_total = 0
+    hist_tot_tok_total = 0
+    live_in_tok_total = 0
+    live_out_tok_total = 0
+    live_tot_tok_total = 0
     thoughts_tok_total: int | None = 0
     thoughts_tok_reported_count = 0
-    tot_tok_total = 0
     live_attempts_total = 0
     historical_attempts_total = 0
 
@@ -275,6 +279,7 @@ def evaluate_pilot_results(
         )
 
         row: dict[str, object] = {
+            "cache_key": res.cache_key,
             "question_id": q.question_id,
             "paper_id": q.paper_id,
             "primary_answer_type": gold.primary_answer_type,
@@ -285,6 +290,7 @@ def evaluate_pilot_results(
             "attempts_used": live_att,
             "live_attempts_in_run": live_att,
             "historical_attempts_used": hist_att,
+            "context_content_hash": res.context_content_hash,
             "retrieval_recall_at_5": rmeta.get("recall_at_k"),
             "retrieval_mrr_at_5": rmeta.get("mrr_at_k"),
             "retrieval_cov_weighted_at_5": rmeta.get("coverage_weighted_recall_at_k"),
@@ -317,9 +323,13 @@ def evaluate_pilot_results(
             if comp_cached_ms is not None:
                 complete_cached_latencies.append(comp_cached_ms)
 
-            in_tok_total += res.provider_usage.input_tokens or 0
-            out_tok_total += res.provider_usage.output_tokens or 0
-            tot_tok_total += res.provider_usage.total_tokens or 0
+            hist_in_tok_total += res.provider_usage.input_tokens or 0
+            hist_out_tok_total += res.provider_usage.output_tokens or 0
+            hist_tot_tok_total += res.provider_usage.total_tokens or 0
+            if not res.cache_hit:
+                live_in_tok_total += res.provider_usage.input_tokens or 0
+                live_out_tok_total += res.provider_usage.output_tokens or 0
+                live_tot_tok_total += res.provider_usage.total_tokens or 0
             if res.provider_usage.thoughts_tokens is not None:
                 thoughts_tok_reported_count += 1
                 thoughts_tok_total = (thoughts_tok_total or 0) + res.provider_usage.thoughts_tokens
@@ -358,6 +368,12 @@ def evaluate_pilot_results(
                     cit_non_abst_total += 1
                     if cv.all_citations_valid:
                         cit_non_abst_valid += 1
+                    if (
+                        cv.all_citations_valid
+                        and not cv.missing_citations_when_answered
+                        and len(cv.valid_cited_chunk_ids) >= 1
+                    ):
+                        cit_non_abst_complete += 1
 
             # Evaluate actual lexical EM & Token F1 against human annotations
             ann_groups = [a.reference_strings for a in gold.annotations]
@@ -479,6 +495,12 @@ def evaluate_pilot_results(
                 if cit_non_abst_total
                 else None
             ),
+            "non_abstained_citation_complete_count": cit_non_abst_complete,
+            "non_abstained_citation_completeness_rate": (
+                round(cit_non_abst_complete / cit_non_abst_total, 4)
+                if cit_non_abst_total
+                else None
+            ),
             "abstained_denominator": cit_abst_total,
             "abstained_all_valid_count": cit_abst_valid,
             "abstained_citation_validity_rate": (
@@ -489,16 +511,23 @@ def evaluate_pilot_results(
             "abstention_inconsistent_count": abst_inconsistent,
         },
         "token_usage_provider_reported": {
-            "input_tokens": in_tok_total,
-            "output_tokens": out_tok_total,
+            "input_tokens": hist_in_tok_total,
+            "output_tokens": hist_out_tok_total,
             "thoughts_tokens": thoughts_tok_total if thoughts_tok_reported_count > 0 else None,
             "thoughts_tokens_reported_for_count": thoughts_tok_reported_count,
-            "total_tokens": tot_tok_total,
-            "input_plus_output_equals_total": (in_tok_total + out_tok_total) == tot_tok_total,
+            "total_tokens": hist_tot_tok_total,
+            "live_input_tokens_in_run": live_in_tok_total,
+            "live_output_tokens_in_run": live_out_tok_total,
+            "live_total_tokens_in_run": live_tot_tok_total,
+            "historical_input_tokens_for_responses": hist_in_tok_total,
+            "historical_output_tokens_for_responses": hist_out_tok_total,
+            "historical_total_tokens_for_responses": hist_tot_tok_total,
+            "input_plus_output_equals_total": (
+                (hist_in_tok_total + hist_out_tok_total) == hist_tot_tok_total
+            ),
             "notes": (
-                "Provider input_tokens + output_tokens equals total_tokens for cached Phase 5 "
-                "responses; thoughts_token_count was not stored separately in v1.0.0 cache "
-                "records and is now captured explicitly for future live runs."
+                "Cached responses contribute 0 to live_*_tokens_in_run; historical_* totals "
+                "reflect original provider usage across all included responses."
             ),
         },
         "latency_ms": {

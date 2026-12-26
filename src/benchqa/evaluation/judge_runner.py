@@ -37,6 +37,29 @@ from benchqa.generation.schemas import GenerationResult
 from benchqa.schemas import GoldReference, QuestionInput
 
 
+def load_cached_generation_results_by_cache_keys(
+    db_path: Path,
+    cache_keys_by_qid: dict[str, str],
+) -> dict[str, GenerationResult]:
+    """Load exact `GenerationResult` entries by deterministic `cache_key` (zero collisions)."""
+    conn: sqlite3.Connection = connect_db(db_path)
+    try:
+        out: dict[str, GenerationResult] = {}
+        for qid, ckey in sorted(cache_keys_by_qid.items()):
+            row = conn.execute(
+                "SELECT result_json FROM generation_cache WHERE cache_key = ?",
+                (ckey,),
+            ).fetchone()
+            if row is None:
+                raise ValueError(
+                    f"Missing cached generation entry for question '{qid}' cache_key '{ckey}'."
+                )
+            out[qid] = GenerationResult.model_validate_json(row["result_json"])
+        return out
+    finally:
+        conn.close()
+
+
 def load_cached_generation_results(
     db_path: Path,
     question_ids: Sequence[str],
@@ -163,9 +186,12 @@ def summarize_judge_results(
 
     orig_latencies: list[float] = []
     cache_latencies: list[float] = []
-    in_tok = 0
-    out_tok = 0
-    tot_tok = 0
+    hist_in_tok = 0
+    hist_out_tok = 0
+    hist_tot_tok = 0
+    live_in_tok = 0
+    live_out_tok = 0
+    live_tot_tok = 0
 
     for ji in judge_inputs:
         res = results_by_qid[ji.question_id]
@@ -208,9 +234,13 @@ def summarize_judge_results(
             if res.cache_lookup_latency_ms is not None:
                 cache_latencies.append(res.cache_lookup_latency_ms)
 
-            in_tok += res.provider_usage.input_tokens or 0
-            out_tok += res.provider_usage.output_tokens or 0
-            tot_tok += res.provider_usage.total_tokens or 0
+            hist_in_tok += res.provider_usage.input_tokens or 0
+            hist_out_tok += res.provider_usage.output_tokens or 0
+            hist_tot_tok += res.provider_usage.total_tokens or 0
+            if not res.cache_hit:
+                live_in_tok += res.provider_usage.input_tokens or 0
+                live_out_tok += res.provider_usage.output_tokens or 0
+                live_tot_tok += res.provider_usage.total_tokens or 0
         elif res.status == "failed":
             failed += 1
         elif res.status == "quota_stopped":
@@ -261,9 +291,15 @@ def summarize_judge_results(
             "supporting_chunks_invalid_count": sup_chunk_invalid_count,
         },
         "token_usage_provider_reported": {
-            "input_tokens": in_tok,
-            "output_tokens": out_tok,
-            "total_tokens": tot_tok,
+            "input_tokens": hist_in_tok,
+            "output_tokens": hist_out_tok,
+            "total_tokens": hist_tot_tok,
+            "live_input_tokens_in_run": live_in_tok,
+            "live_output_tokens_in_run": live_out_tok,
+            "live_total_tokens_in_run": live_tot_tok,
+            "historical_input_tokens_for_results": hist_in_tok,
+            "historical_output_tokens_for_results": hist_out_tok,
+            "historical_total_tokens_for_results": hist_tot_tok,
         },
         "latency_ms": {
             "original_api_mean": (

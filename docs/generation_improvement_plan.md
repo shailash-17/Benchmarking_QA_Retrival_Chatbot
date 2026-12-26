@@ -1,7 +1,23 @@
 # BenchQA — Development-Only Generation-Quality Improvement Plan
 
-> **Status:** **G1 complete (`dev` only); G2–G5 NOT executed.** **No G2–G5 Gemini requests executed.**  
+> **Status:** **G1 & G3 (`K=5`, `K=8`, `K=10`) complete (`dev` only).** G1b, G2, G4, G5 NOT executed.  
 > **Baseline preserved:** `qa_grounded_v1` (`artifacts/generation_pilot_dev/`, `gemini-3.5-flash-lite`, `fixed_size v1.1.0`, `minilm_l6_v2`, dense FAISS `K=5`, `max_input_context_tokens=4096`).
+
+## 0b. Phase 6.2 Measured G3 Results (`qa_grounded_v1`, `K=5` vs. `K=8` vs. `K=10`, `n = 24` `dev`)
+
+| Metric | G0 (`K=5`) | G3-K8 (`K=8`) | G3-K10 (`K=10`) |
+| --- | :---: | :---: | :---: |
+| Raw & Supplied Recall@K (`n=20`) | `0.6000` | `0.8500` | `0.9500` |
+| MRR@K (`n=20`) | `0.4642` | `0.4951` | `0.5062` |
+| Mean context tokens (`0` packing drops) | `1,781.5` | `2,663.8` | `3,220.3` |
+| Exact Match (`n=20`) | `0.0000` | `0.0000` | `0.0000` |
+| Token F1 (`n=20`) | `0.1275` | `0.1700` | `0.1776` |
+| Answerable abstention (`n=20`) | `10/20` (`50%`) | `8/20` (`40%`) | `7/20` (`35%`) |
+| Unanswerable abstention (`n=4`) | `3/4` (`75%`) | `2/4` (`50%`) | `3/4` (`75%`) |
+| Citation completeness (substantive) | `11/11` (`100%`) | `13/14` (`92.86%`) | `13/14` (`92.86%`) |
+| Substantive judge faithfulness (`0–2` / `0–1`) | `2.0000` / `1.0000` (`n=11`) | `2.0000` / `1.0000` (`n=14`) | `1.9286` / `0.9643` (`n=14`) |
+| Supported coverage (all `24`) | `11/24` (`45.83%`) | `14/24` (`58.33%`) | `13/24` (`54.17%`) |
+| Partially supported / Unsupported (substantive) | `0` / `0` | `0` / `0` | `1` / `0` *(2 abst. judge slips flagged)* |
 
 ## 0. Completed G1 Measured Results (`qa_grounded_v1` vs. `qa_concise_v2`, `n = 24` `dev`)
 

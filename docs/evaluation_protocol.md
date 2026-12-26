@@ -185,3 +185,20 @@ or `no`, `src/benchqa/experiments/g1_comparison.py` additionally reports *separa
 
 Ambiguous cross-annotator `yes`/`no` references are skipped and counted explicitly. Abstentions
 remain distinct from wrong answers via both all-`yes_no` and substantive-only denominators.
+
+## 12. Phase 6.2 Reporting Clarifications & Environment Workaround
+
+- **Live vs. historical token accounting:** Both generation and judge summaries separate
+  `live_*_tokens_in_run` (0 on cache hits) from `historical_*_tokens_for_responses/results`
+  (original provider tokens across included entries).
+- **Citation-ID validity vs. citation completeness:** Original `all_citations_valid` checks that
+  every emitted `chunk_id` exists in supplied context (preserved unchanged for comparability).
+  `non_abstained_citation_completeness_rate` additionally requires that a substantive answer emit
+  **at least one** valid supplied `chunk_id` (`len(valid_cited_chunk_ids) >= 1` and zero invalid
+  IDs).
+- **G1 bootstrap CI precision:** `ΔEM = +0.1000` (95% CI `[0.0000, +0.2632]`) **touches zero**;
+  `ΔToken F1 = +0.1217` (95% CI `[-0.0175, +0.3089]`) **spans negative and positive values**.
+- **Windows `_swigfaiss` DLL init workaround (`0xc0000008`):** On Windows, importing `faiss` in a
+  chained command immediately after heavy Python/PyTorch subprocesses can intermittently raise
+  `STATUS_INVALID_HANDLE` (`0xc0000008`). Run `.venv\Scripts\python.exe -m pytest -v` standalone
+  (or avoid concurrent heavy Python processes) — no dependency reinstallation is needed.
