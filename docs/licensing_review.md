@@ -1,6 +1,6 @@
 # BenchQA — Licensing & Attribution Review
 
-> **Status:** **PENDING EXPLICIT CONTRIBUTOR & INSTITUTIONAL AUTHORIZATION.** Proposed copyright line: **`Copyright (c) 2026 BenchQA Contributors`**. No `LICENSE` file has been created yet; authorization must be explicitly confirmed before finalizing MIT License and publishing publicly.
+> **Status:** **APPROVED & FINALIZED.** Contributor and institutional authorization confirmed by project owner. Released under the **MIT License** — **`Copyright (c) 2026 BenchQA Contributors`** (`LICENSE`).
 
 ## 1. Codebase License Recommendation
 - **Recommended:** **MIT License** (simple, permissive, compatible with all core dependencies below, widely used for academic research tooling) **or Apache-2.0** (adds explicit patent grant).

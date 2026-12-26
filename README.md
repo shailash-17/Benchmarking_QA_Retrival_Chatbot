@@ -7,7 +7,7 @@
 > - **End-to-End Objective QA (`Phase 7C-C · Option C`, `n = 96` × `3` configs):** **`288 / 288` completed** on `gemini-3.5-flash-lite` (`311/332` attempts, `23` transient retries, `801,500` successful tokens, est. **`$0.00`** Free-tier spend).  
 > - **Automated Faithfulness:** Explicitly **`NOT_EVALUATED` (`null`)** — historical development judge validation (`K=5`, `K=8`, `Supervised`) yielded **`INCONCLUSIVE`** reliability.  
 > - **Dashboard & Visual Acceptance (`Phase 10.3 / 10.4`):** **PASS** across all `8` routes at desktop (`1440×900`), tablet (`768×1024`), and mobile (`390×844`), `27` allowlisted SVGs, `27` archived PNGs, `0` console/network/CORS errors, `0` npm vulnerabilities.  
-> - **License & Public Release:** Recommended **MIT** or **Apache-2.0** ([docs/licensing_review.md](docs/licensing_review.md)) — **awaiting owner approval**. No remote push performed.
+> - **License & Public Release:** Released under the **MIT License** (`Copyright (c) 2026 BenchQA Contributors`, see [LICENSE](LICENSE) and [docs/licensing_review.md](docs/licensing_review.md)).
 
 ---
 
@@ -106,6 +106,6 @@ npm run dev
 ---
 
 ## License
-Proposed copyright holder: **`Copyright (c) 2026 BenchQA Contributors`**. **MIT License finalization PENDING explicit contributor & institutional authorization** (no `LICENSE` file created yet; see [docs/licensing_review.md](docs/licensing_review.md)). QASPER retains **CC BY 4.0** attribution; underlying arXiv papers retain authors' rights and are not redistributed in Git.
+BenchQA source code, tests, and original documentation are licensed under the **MIT License** — `Copyright (c) 2026 BenchQA Contributors` (see [LICENSE](LICENSE) and [docs/licensing_review.md](docs/licensing_review.md)). QASPER retains **CC BY 4.0** attribution; underlying arXiv papers retain authors' rights and are not redistributed in Git.
 
 A sanitized, gitignored aggregate release bundle (`artifacts/release_bundle_v1.zip`, `38` files, `27` SVGs, SHA-256 `3570b7ca543139a9b6cd02e2bb54e0953a2531df8b499ca660a1f8621a528cde`) is available locally for clean-clone read-only inspection (interactive `/sandbox` and `/api/benchmark/papers` require the offline corpus rebuild in [docs/reproducibility_guide.md](docs/reproducibility_guide.md)).
