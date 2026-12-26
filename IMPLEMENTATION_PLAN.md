@@ -197,7 +197,16 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 10.2 — Controlled Dependency Security Remediation (Complete — Branch `chore/phase10-2-security-remediation`, `$0.00`)
+## Phase 7B.4 — Supervised Human Audit Analysis (Complete — Outcome: `D. INCONCLUSIVE`, `$0.00`)
+
+- [x] Backed up and strictly validated both completed 24-item workbooks (`48/48` schema-valid, `0` errors/warnings, byte-identical protected fields).
+- [x] Flagged **`PROVENANCE_ANOMALY_FLAGGED`**: `24/24` byte-identical comments, `2/2` identical `unsupported_claims`, and `supervisor_initials = "N/A"` despite `7/7 YES` declarations.
+- [x] Computed corrected HH & HJ agreement (`artifacts/supervised_human_audit_results_v1/`, `docs/supervised_human_audit_findings.md`), excluding the `2` audited abstention slips: HJ subst. exact **`0.6250`** (CI `[0.3750, 0.8667]`), binary exact **`0.6875`** (Reject `< 0.70`), binary κ **`0.3103`** (Reject `< 0.40`), Macro F1 **`0.3942`**, LWK **`0.3191`**, QWK **`0.3962`**, abstention exact **`0.8333`**.
+- [x] Decision: **`D. INCONCLUSIVE`** (provenance blocked; even at face value triggers Reject thresholds due to judge over-strictness on terse Yes/No and `partially_supported` items). Faculty review `pending`; Phase 7C NOT auto-authorized.
+
+---
+
+## Phase 10.2 — Controlled Dependency Security Remediation (Complete — Merged to `main` as `6e9b329`, `$0.00`)
 
 - [x] Created isolated local maintenance branch `chore/phase10-2-security-remediation` from `e160a68` (not yet merged into `main`, no remote push).
 - [x] Remediated all `10` baseline npm advisories (`0` remaining across both `npm audit` and `npm audit --omit=dev`): upgraded `vitest 2.1.9 → 4.1.12`, `jsdom 25.0.1 → 31.3.0`, and `react-router-dom 6.30.6 → 7.18.8` (declarative mode only, zero `--force`, zero overrides).
