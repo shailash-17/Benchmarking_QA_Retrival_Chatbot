@@ -285,14 +285,13 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 7C-C (Option C) — Objective End-to-End Evaluation (Stage 1 Offline COMPLETE; Stage 2 BLOCKED)
+## Phase 7C-C (Option C) & Phase 8B — Objective Evaluation & Final Analysis (COMPLETE; `$0.00`)
 
 **Prospective Methodological Amendment ([docs/phase7c_option_c_protocol.md](docs/phase7c_option_c_protocol.md)):**
-- [x] **Stage 1 (Offline Preparation, `$0.00`):** Implemented `src/benchqa/experiments/phase7c_option_c.py` + `phase7c-option-c` CLI (`preflight`, `dry-run`, gated `run`, `evaluate`) with fail-closed dual authorization (`--authorize-live` + `APPROVED` `Option_C` faculty JSON) and `judge_enabled = False` (`NOT_EVALUATED` / `null` faithfulness).
-- [x] Verified all `288` ordered `K=8` frozen contexts across `C1_bm25_k8`, `C2_dense_minilm_k8`, `C3_hybrid_rrf_k8` (`288` unique context hashes, `0` cross-paper violations, `0` missing chunks, `0` gold leaks, `0` packing exclusions, `777,329` reference prompt tokens, max `2,759` < `4,096`).
-- [x] Exported preparation artifacts to `artifacts/frozen_generation_phase7c_option_c/` (`protocol_manifest.json`, `execution_plan.json`, `configuration_manifest.json`, `context_verification.json`, `budget_estimate.json`, `approval_status.json`, `preflight_report.json`, `dry_run_report.json`).
-- [x] Preserved `faithfulness_judge_v1` (provisional), `v2`/`v3` (unexecuted), all judge caches (`110`), all human annotations, and Phase 8A artifacts untouched.
-- [ ] **Stage 2 Gate (BLOCKED):** Requires documented faculty approval (`faculty_approval_status: "APPROVED"`, `selected_option: "Option_C"`), live Google AI Studio free-tier quota re-verification, and explicit owner `--authorize-live` approval.
+- [x] **Stage 1 (`058d564`, `f9ce4dd`, `cd0fc41`):** Offline preparation, fail-closed dual authorization gate, cumulative 332-attempt budget with pre-invoke `in_flight` reservation, rolling 24h quota guard, and checkpoint tail-preservation fix.
+- [x] **Stage 2 (COMPLETE):** Owner-reported verbal approval (`Ms. Nikita Nikita`, `2026-12-26`, recorded by `Chandan N`; no written evidence supplied). Executed **`288/288`** frozen jobs (`C1_bm25_k8`, `C2_dense_minilm_k8`, `C3_hybrid_rrf_k8` × `96` Qs) on `gemini-3.5-flash-lite` (`311/332` attempts, `23` transient retries, `801,500` successful tokens, `0` Groq calls, `0` judge calls, `$0.00` estimated). Faithfulness remains **`NOT_EVALUATED` (`null`)**.
+- [x] **Phase 8B (COMPLETE, `$0.00`):** Implemented `src/benchqa/analysis/phase8b.py` + `benchqa run-phase8b`; produced objective metric audit (incl. Yes/No verbosity vs EM), citation denominator audit, 4-tier retrieval-answer gap audit + correlations, exploratory paired bootstrap CIs, multi-objective Pareto frontier, `15` deterministic vector SVG charts, `benchqa_dashboard_v2.json` (preserving `v1`), `final_research_findings.md`, and `research_limitations.md` under `artifacts/phase8b_final_research_analysis/`.
+- [ ] **Next (Awaiting Review):** Phase 10.3 FastAPI/React dashboard v2 integration and Phase 11 public release preparation (NOT started).
 
 ---
 

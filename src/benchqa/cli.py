@@ -1498,9 +1498,7 @@ def cmd_run_judge(args: argparse.Namespace) -> int:
         j_pilot_cfg = dict(j_pilot_cfg)
         j_pilot_cfg["source_generation_dir"] = str(args.source_generation_dir)
 
-    judge_inputs, gen_rows_by_qid, gold_by_qid, paths = _load_judge_pilot_inputs(
-        root, j_pilot_cfg
-    )
+    judge_inputs, gen_rows_by_qid, gold_by_qid, paths = _load_judge_pilot_inputs(root, j_pilot_cfg)
     if args.smoke_one:
         judge_inputs = judge_inputs[:1]
     elif args.limit is not None:
@@ -1544,9 +1542,7 @@ def cmd_export_annotations(args: argparse.Namespace) -> int:
     root = find_repo_root()
     _j_cfg, j_pilot_cfg = _load_judge_config_from_yaml(root)
     judge_inputs, _, _, _ = _load_judge_pilot_inputs(root, j_pilot_cfg)
-    out_dir = (
-        Path(args.output_dir) if args.output_dir else root / "artifacts" / "human_validation"
-    )
+    out_dir = Path(args.output_dir) if args.output_dir else root / "artifacts" / "human_validation"
     manifest = export_blind_worksheets(judge_inputs, out_dir, seed=int(args.seed))
     print(json.dumps(manifest, indent=2, ensure_ascii=False))
     return 0
@@ -1656,6 +1652,30 @@ def cmd_phase7c_option_c(args: argparse.Namespace) -> int:
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
     raise ValueError(f"Unsupported mode: {args.mode}")
+
+
+def cmd_run_phase8b(args: argparse.Namespace) -> int:
+    from benchqa.analysis.phase8b import DEFAULT_PHASE8B_OUTPUT_DIR, run_phase8b_analysis
+
+    root = find_repo_root()
+    out_dir = Path(args.output_dir) if args.output_dir else root / DEFAULT_PHASE8B_OUTPUT_DIR
+    manifest = run_phase8b_analysis(repo_root=root, output_dir=out_dir)
+    print(
+        json.dumps(
+            {
+                "status": "ok",
+                "output_dir": str(out_dir),
+                "chart_count": manifest["chart_count"],
+                "deterministic_content_sha256": manifest["deterministic_content_sha256"],
+                "new_api_calls": manifest["new_api_calls"],
+                "groq_calls_made": manifest["groq_calls_made"],
+                "judge_calls_made": manifest["judge_calls_made"],
+                "elapsed_seconds": manifest["elapsed_seconds"],
+            },
+            indent=2,
+        )
+    )
+    return 0
 
 
 def cmd_run_analysis(args: argparse.Namespace) -> int:
@@ -1931,6 +1951,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_p7cc.add_argument("--rpd-limit", type=int, default=None)
     p_p7cc.add_argument("--output-dir", default=None)
     p_p7cc.set_defaults(func=cmd_phase7c_option_c)
+
+    p_p8b = sub.add_parser(
+        "run-phase8b",
+        help="Run offline Phase 8B research analysis and export charts/dashboard v2",
+    )
+    p_p8b.add_argument("--output-dir", default=None)
+    p_p8b.set_defaults(func=cmd_run_phase8b)
 
     return parser
 
