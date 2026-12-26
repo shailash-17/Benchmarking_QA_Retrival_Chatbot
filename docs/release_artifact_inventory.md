@@ -10,17 +10,11 @@
 - **Documentation & protocol:** `README.md`, `PROJECT_SPEC.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`, `AGENTS.md`, `docs/*.md`.
 - **Helper scripts:** `scripts/start_benchqa.ps1`.
 
-## 2. Optional Separate Public Research Bundle (Verify Before Sharing Externally)
-- Aggregate research summaries & manifests (no raw paper text, no API keys, no evaluator identity/comments):
-  - `artifacts/phase8b_final_research_analysis/reports/final_research_findings.md`
-  - `artifacts/phase8b_final_research_analysis/reports/research_limitations.md`
-  - `artifacts/phase8b_final_research_analysis/tables/final_comparison_tables.csv`
-  - `artifacts/phase8b_final_research_analysis/statistical_analysis/paired_statistical_results.json`
-  - `artifacts/phase8b_final_research_analysis/dashboard_data/benchqa_dashboard_v2.json`
-  - `artifacts/phase8b_final_research_analysis/charts/*.svg` (`15` final vector SVGs)
-  - `artifacts/phase8a_research_analysis/charts/*.svg` (`12` historical vector SVGs)
-  - `artifacts/phase10_3_dashboard/openapi_v0_10_3.json`
-  - `artifacts/phase10_3_dashboard/screenshots/*.png` + `screenshot_manifest.json` (`27` local UI PNGs)
+- **Optional Separate Public Research Bundle (`artifacts/release_bundle_v1.zip`, gitignored — BUILT & VERIFIED):**
+  - `38` allowlisted aggregate files (`27` vector SVGs, `benchqa_dashboard_v1.json`, `benchqa_dashboard_v2.json`, manifests, findings, limitations, comparison CSV, paired bootstrap JSON, `openapi_v0_10_3.json`, `BUNDLE_README.md`), `73,448` bytes compressed.
+  - SHA-256: `3570b7ca543139a9b6cd02e2bb54e0953a2531df8b499ca660a1f8621a528cde` (`artifacts/release_bundle_v1.zip.sha256`).
+  - Sensitive-data scan: **`0` hits** (private GCP `project_id` and personal names redacted **only** inside bundle copies; original internal scientific artifacts remain byte-identical).
+  - Isolated clean-clone test: `38/38` checksums verified; `/api/dashboard/v2`, `/api/experiments/phase7c`, `/api/charts` (`27` SVGs), `/api/reports/findings`, `/api/reports/limitations`, `/api/retrieval/primary`, and `/api/validation/summary` all returned HTTP `200`; `/api/health` honestly reports `status: degraded`, `database_available: false`, `artifacts_available: false` (because `benchmark_manifest.json` is absent); `/api/benchmark/papers` and `/api/demo/retrieve` return honest `503 papers_missing`. Interactive Sandbox requires offline corpus/index/model rebuild (`data/benchmark/qasper_en_180_v1/`, `artifacts/chunking_dev_v1_1/`, `cache/indexes/`, `models/hf_cache/`).
 
 ## 3. Strictly Excluded from Public Release (Gitignored)
 - `.env` (real API keys — **NEVER** share or commit).

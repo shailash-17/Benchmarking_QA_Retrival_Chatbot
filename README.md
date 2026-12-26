@@ -106,4 +106,6 @@ npm run dev
 ---
 
 ## License
-Pending owner approval (**MIT** or **Apache-2.0** recommended — see [docs/licensing_review.md](docs/licensing_review.md)). QASPER retains **CC BY 4.0** attribution; underlying arXiv papers retain authors' rights and are not redistributed in Git.
+Proposed copyright holder: **`Copyright (c) 2026 BenchQA Contributors`**. **MIT License finalization PENDING explicit contributor & institutional authorization** (no `LICENSE` file created yet; see [docs/licensing_review.md](docs/licensing_review.md)). QASPER retains **CC BY 4.0** attribution; underlying arXiv papers retain authors' rights and are not redistributed in Git.
+
+A sanitized, gitignored aggregate release bundle (`artifacts/release_bundle_v1.zip`, `38` files, `27` SVGs, SHA-256 `3570b7ca543139a9b6cd02e2bb54e0953a2531df8b499ca660a1f8621a528cde`) is available locally for clean-clone read-only inspection (interactive `/sandbox` and `/api/benchmark/papers` require the offline corpus rebuild in [docs/reproducibility_guide.md](docs/reproducibility_guide.md)).
