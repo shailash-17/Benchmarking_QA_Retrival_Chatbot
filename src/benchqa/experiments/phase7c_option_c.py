@@ -757,10 +757,15 @@ def run_option_c_live(
                 counts["failed"] += 1
             ordered_results.append(res)
 
-            # Atomic checkpoint rewrite after each question for resumability
+            # Atomic checkpoint rewrite preserving all completed records (never truncating tail)
+            merged_by_qid: dict[str, GenerationResult] = dict(completed_by_qid)
+            for item in ordered_results:
+                merged_by_qid[item.question_id] = item
+            job_order = [str(j["question_id"]) for j in prepared_by_cfg[spec.config_id]]
+            full_rows = [merged_by_qid[q] for q in job_order if q in merged_by_qid]
             tmp_path = ckpt_path.with_suffix(".jsonl.tmp")
             tmp_path.write_text(
-                "\n".join(r.model_dump_json() for r in ordered_results) + "\n",
+                "\n".join(r.model_dump_json() for r in full_rows) + "\n",
                 encoding="utf-8",
             )
             tmp_path.replace(ckpt_path)

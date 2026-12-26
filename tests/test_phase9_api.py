@@ -26,9 +26,10 @@ def test_health_benchmark_and_phase7c_pending() -> None:
         assert h["frozen_indexes_valid"] is True
         assert h["phase7c_status"] == "pending"
         assert h["live_generation_enabled"] is False
-        assert h["db_counts"]["generation_cache_count"] == 119
+        # Stage 2 added 288 cached responses / 311 Gemini attempts; judge & Groq unchanged
+        assert h["db_counts"]["generation_cache_count"] == 407
         assert h["db_counts"]["judge_cache_count"] == 110
-        assert h["db_counts"]["gemini_api_attempts"] == 128
+        assert h["db_counts"]["gemini_api_attempts"] == 439
         assert h["db_counts"]["groq_api_attempts"] == 111
 
         b = client.get("/api/benchmark/summary")

@@ -558,6 +558,83 @@ def test_runner_reuses_cache_and_cumulative_budget_persists_across_restarts(
     assert s4["cache_hits_total"] == 3  # q1 + q2 checkpoints + C2 q1 cache hit
 
 
+def test_resume_middle_failure_does_not_truncate_checkpoint_tail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tok = WhitespaceOffsetTokenizer()
+    job1, _ = _make_fake_job("q1", "p1", "Chunk A.")
+    job2, _ = _make_fake_job("q2", "p1", "Chunk B.")
+    prepared = {
+        OPTION_C_CONFIGS[0].config_id: [job1, job2],
+        OPTION_C_CONFIGS[1].config_id: [],
+        OPTION_C_CONFIGS[2].config_id: [],
+    }
+    import benchqa.experiments.phase7c_option_c as mod
+
+    monkeypatch.setattr(
+        mod,
+        "verify_and_prepare_contexts",
+        lambda repo_root, ref_tokenizer, db_path=None: (prepared, {"verified": True}),
+    )
+    approval = _write_approval(tmp_path)
+    out_dir = tmp_path / "out_tail"
+    db_path = tmp_path / "tail.db"
+
+    # First run: q1 fails malformed, q2 succeeds => checkpoint has 2 rows (q1 failed, q2 success)
+    class _FailFirstThenOk(GenerationProvider):
+        def __init__(self) -> None:
+            self.n = 0
+
+        def invoke(self, system_instruction, user_prompt, gen_config):
+            self.n += 1
+            if self.n <= 1:
+                return ProviderResponse(
+                    text="{bad json",
+                    usage=TokenUsage(input_tokens=10, output_tokens=5, total_tokens=15),
+                )
+            return ProviderResponse(
+                text=json.dumps(
+                    {
+                        "answer": "ok",
+                        "abstained": False,
+                        "cited_chunk_ids": ["p1::fixed_size::0000"],
+                    }
+                ),
+                usage=TokenUsage(input_tokens=10, output_tokens=5, total_tokens=15),
+                returned_model_version=gen_config.model,
+            )
+
+    run_option_c_live(
+        repo_root=tmp_path,
+        ref_tokenizer=tok,
+        authorize_live=True,
+        faculty_approval_path=approval,
+        output_dir=out_dir,
+        db_path=db_path,
+        max_attempts=5,
+        provider_override=_FailFirstThenOk(),
+    )
+    # Resume: retries q1 (index 0), skips q2 (index 1); checkpoint MUST retain BOTH q1 AND q2!
+    run_option_c_live(
+        repo_root=tmp_path,
+        ref_tokenizer=tok,
+        authorize_live=True,
+        faculty_approval_path=approval,
+        output_dir=out_dir,
+        db_path=db_path,
+        max_attempts=5,
+        provider_override=_CountingMockProvider(answer="fixed"),
+    )
+    ckpt = out_dir / "raw_predictions" / "C1_bm25_k8_predictions.jsonl"
+    rows = [
+        json.loads(line)
+        for line in ckpt.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert [r["question_id"] for r in rows] == ["q1", "q2"]
+    assert [r["status"] for r in rows] == ["success", "success"]
+
+
 def test_crash_after_invoke_leaves_durable_in_flight_attempt_counted_on_resume(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
