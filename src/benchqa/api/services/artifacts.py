@@ -55,6 +55,79 @@ ALLOWLISTED_CHARTS: dict[str, tuple[str, str]] = {
     ),
 }
 
+ALLOWLISTED_CHARTS_V2: dict[str, tuple[str, str]] = {
+    "p8b_01_frozen_retrieval_strategies_full_eval": (
+        "Study B — Retrieval Strategies (Full Eval, n=400)",
+        "01_frozen_retrieval_strategies_full_eval.svg",
+    ),
+    "p8b_02_chunking_strategies_fixed_k8": (
+        "Study A — Chunking Strategies (Fixed K=8, n=400)",
+        "02_chunking_strategies_fixed_k8.svg",
+    ),
+    "p8b_03_matched_token_budget_phase7a1": (
+        "Study A — Full-Depth Matched Token Budget (Phase 7A.1)",
+        "03_matched_token_budget_phase7a1.svg",
+    ),
+    "p8b_04_embedding_models_k8": (
+        "Study C — Embedding Models (Fixed K=8, n=400)",
+        "04_embedding_models_k8.svg",
+    ),
+    "p8b_05_topk_recall_vs_tokens": (
+        "Study D — Top-K Sensitivity vs Context Tokens (n=400)",
+        "05_topk_recall_vs_tokens.svg",
+    ),
+    "p8b_06_generation_subset_retrieval_k8": (
+        "Study B/E — Retrieval on Generation Subset (n=96)",
+        "06_generation_subset_retrieval_k8.svg",
+    ),
+    "p8b_07_exact_match_and_token_f1": (
+        "Study E — Exact Match & Token F1 (n=80 answerable)",
+        "07_exact_match_and_token_f1.svg",
+    ),
+    "p8b_08_answer_type_token_f1": (
+        "Study E — Token F1 by Answer Type (n=80 answerable)",
+        "08_answer_type_token_f1.svg",
+    ),
+    "p8b_09_abstention_rates": (
+        "Study E — Abstention Behavior (n=96/config)",
+        "09_abstention_rates.svg",
+    ),
+    "p8b_10_citation_integrity": (
+        "Study E — Citation ID Integrity (Chunk Membership Only)",
+        "10_citation_integrity.svg",
+    ),
+    "p8b_11_retrieval_answer_gap_4tier": (
+        "Study F — 4-Tier Evidence Retrieval Breakdown (n=80)",
+        "11_retrieval_answer_gap_4tier.svg",
+    ),
+    "p8b_12_paired_bootstrap_cis": (
+        "Paired Paper-Clustered Bootstrap 95% CIs (n=80)",
+        "12_paired_bootstrap_cis.svg",
+    ),
+    "p8b_13_generation_latency_ms": (
+        "Study E — Gemini Generation API Latency (ms)",
+        "13_generation_latency_ms.svg",
+    ),
+    "p8b_14_retrieval_vs_answer_quality": (
+        "Study F — Mean Recall@8 vs Mean Token F1 (n=96)",
+        "14_retrieval_vs_answer_quality.svg",
+    ),
+    "p8b_15_stage2_token_consumption": (
+        "Stage 2 Total Provider Tokens (n=288 successful)",
+        "15_stage2_token_consumption.svg",
+    ),
+}
+
+_REQUIRED_DASH_V2_KEYS = (
+    "schema_version",
+    "benchmark_metadata",
+    "retrieval",
+    "human_validation",
+    "phase7c_end_to_end",
+    "source_hashes",
+    "limitations",
+)
+
 _REQUIRED_DASH_KEYS = (
     "schema_version",
     "benchmark_metadata",
@@ -87,6 +160,7 @@ class ResearchArtifactService:
     def artifacts_available(self) -> bool:
         try:
             self.get_dashboard()
+            self.get_dashboard_v2()
             self.get_benchmark_manifest()
             return True
         except ApiError:
@@ -161,16 +235,21 @@ class ResearchArtifactService:
             return out
 
     def get_chart_svg(self, chart_id: str) -> tuple[str, str]:
-        """Return validated SVG content for an allowlisted chart ID (no path traversal)."""
-        if chart_id not in ALLOWLISTED_CHARTS:
+        """Return validated SVG content for an allowlisted v1 or v2 chart ID."""
+        if chart_id in ALLOWLISTED_CHARTS_V2:
+            title, filename = ALLOWLISTED_CHARTS_V2[chart_id]
+            base_dir = self._settings.analysis_v2_dir / "charts"
+        elif chart_id in ALLOWLISTED_CHARTS:
+            title, filename = ALLOWLISTED_CHARTS[chart_id]
+            base_dir = self._settings.analysis_dir / "charts"
+        else:
             raise ApiError(
                 404,
                 "chart_not_found",
                 "Requested chart ID is not in the allowlist.",
             )
-        title, filename = ALLOWLISTED_CHARTS[chart_id]
-        path: Path = (self._settings.analysis_dir / "charts" / filename).resolve()
-        expected_dir = (self._settings.analysis_dir / "charts").resolve()
+        path: Path = (base_dir / filename).resolve()
+        expected_dir = base_dir.resolve()
         if path.parent != expected_dir or not path.is_file():
             raise ApiError(404, "chart_missing", "Requested chart file is unavailable.")
         svg_text = path.read_text(encoding="utf-8")
@@ -179,8 +258,73 @@ class ResearchArtifactService:
             raise ApiError(500, "unsafe_svg", "SVG failed safety check.")
         return title, svg_text
 
-    def get_findings_markdown(self) -> tuple[str, str]:
-        path = self._settings.analysis_dir / "reports" / "phase8a_research_findings.md"
+    def get_dashboard_v2(self) -> dict[str, object]:
+        """Load and strictly validate Phase 8B `benchqa_dashboard_v2.json` (no silent fallback)."""
+        with self._lock:
+            path = (
+                self._settings.analysis_v2_dir / "dashboard_data" / "benchqa_dashboard_v2.json"
+            )
+            if not path.is_file():
+                raise ApiError(
+                    503,
+                    "artifact_v2_missing",
+                    "Phase 8B dashboard v2 artifact is missing.",
+                )
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise ApiError(
+                    500,
+                    "artifact_v2_corrupt",
+                    "Phase 8B dashboard v2 artifact contains invalid JSON.",
+                ) from exc
+            if not isinstance(payload, dict):
+                raise ApiError(
+                    500,
+                    "artifact_v2_invalid_schema",
+                    "Phase 8B dashboard v2 artifact must be a JSON object.",
+                )
+            missing = [k for k in _REQUIRED_DASH_V2_KEYS if k not in payload]
+            if missing or payload.get("schema_version") != "2.0.0":
+                raise ApiError(
+                    500,
+                    "artifact_v2_invalid_schema",
+                    "Phase 8B dashboard v2 failed schema validation.",
+                    details={"missing_keys": missing},
+                )
+            p7c = payload.get("phase7c_end_to_end")
+            if not isinstance(p7c, dict) or p7c.get("faithfulness_status") != "NOT_EVALUATED":
+                raise ApiError(
+                    500,
+                    "artifact_v2_invalid_schema",
+                    "Dashboard v2 phase7c_end_to_end block failed validation.",
+                )
+            for null_key in (
+                "automated_faithfulness",
+                "supported_answer_coverage",
+                "judge_based_abstention_appropriateness",
+            ):
+                if p7c.get(null_key) is not None:
+                    raise ApiError(
+                        500,
+                        "artifact_v2_invalid_schema",
+                        f"Dashboard v2 field '{null_key}' must be null under Option C.",
+                    )
+            return payload
+
+    def get_findings_markdown(self, version: str = "v2") -> tuple[str, str]:
+        if version == "v1":
+            path = self._settings.analysis_dir / "reports" / "phase8a_research_findings.md"
+            label = "Phase 8A findings report"
+        else:
+            path = self._settings.analysis_v2_dir / "reports" / "final_research_findings.md"
+            label = "Phase 8B final findings report"
         if not path.is_file():
-            raise ApiError(404, "report_missing", "Phase 8A findings report is unavailable.")
+            raise ApiError(404, "report_missing", f"{label} is unavailable.")
+        return sha256_file(path), path.read_text(encoding="utf-8")
+
+    def get_limitations_markdown(self) -> tuple[str, str]:
+        path = self._settings.analysis_v2_dir / "reports" / "research_limitations.md"
+        if not path.is_file():
+            raise ApiError(404, "report_missing", "Phase 8B limitations report is unavailable.")
         return sha256_file(path), path.read_text(encoding="utf-8")

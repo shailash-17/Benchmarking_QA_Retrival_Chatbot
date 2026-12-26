@@ -188,22 +188,26 @@ export function OverviewPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 shadow-sm">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-900">End-to-End QA (Phase 7C)</h3>
-            <StatusBadge tone="pending" label={p7c.status === 'completed' ? 'Completed' : 'Pending'} compact />
+            <h3 className="text-sm font-semibold text-slate-900">End-to-End QA (Phase 7C-C · Option C)</h3>
+            <StatusBadge
+              tone={p7c.status === 'completed' ? 'success' : 'pending'}
+              label={p7c.status === 'completed' ? 'COMPLETED' : 'Pending'}
+              compact
+            />
           </div>
           <p className="mt-2 text-xs leading-relaxed text-slate-600">
-            Locked protocol: {p7c.planned_questions} frozen questions × {p7c.planned_configurations}{' '}
-            retrieval configs ({p7c.planned_generations} generations / {p7c.planned_judgments}{' '}
-            judgments). All end-to-end scores remain null until executed.
+            {p7c.status === 'completed'
+              ? `${p7c.completed_generations} / ${p7c.planned_generations} frozen jobs succeeded (${p7c.cumulative_stage2_attempts ?? 311} attempts, ${p7c.transient_retries ?? 23} retries, 0 failed). Est. paid spend $${Number(p7c.expenditure?.estimated_paid_expenditure_usd ?? 0).toFixed(2)}. Automated faithfulness: NOT EVALUATED.`
+              : `Locked protocol: ${p7c.planned_questions} frozen questions × ${p7c.planned_configurations} retrieval configs.`}
           </p>
           <div className="mt-3">
             <Link
               to="/experiments"
               className="text-xs font-medium text-accent-600 hover:text-accent-700 hover:underline"
             >
-              View Phase 7C protocol →
+              View final objective results →
             </Link>
           </div>
         </div>
@@ -321,10 +325,18 @@ export function OverviewPage() {
               strictly disjoint.
             </li>
             <li>
-              <strong className="text-slate-800">Honest reporting:</strong> Confidence intervals
-              use paper-clustered bootstrap resampling (2,000 resamples, seed 42). Unavailable
-              Phase 7C end-to-end scores are shown as <code className="font-mono">null</code> /{' '}
-              <em>Pending</em> — never zeros.
+              <strong className="text-slate-800">Option C Objective Evaluation (Completed):</strong>{' '}
+              288/288 frozen generations succeeded on <code className="font-mono text-[11px]">gemini-3.5-flash-lite</code>{' '}
+              (801,500 confirmed successful-generation tokens, est. $0.00 paid spend; billing
+              telemetry unavailable). Automated faithfulness remains <strong>NOT EVALUATED</strong>{' '}
+              (<code className="font-mono">null</code> — never zero).
+            </li>
+            <li>
+              <strong className="text-slate-800">Key Findings:</strong> On full eval (n=400, K=8),
+              Hybrid RRF observes highest Recall@8 (85.12%) and MiniLM Dense observes highest MRR@8
+              (53.24%), with CIs between them crossing zero. Under Phase 7A.1 matched budgets,
+              semantic leads paragraph recall while section-aware leads char coverage. End-to-end
+              EM/Token F1 pairwise CIs all include zero (no overall winner claimed).
             </li>
           </ul>
           <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-xs sm:grid-cols-3">
@@ -390,9 +402,9 @@ export function OverviewPage() {
       <LimitationsCallout
         title="Scope Separation & Key Disclosures"
         items={[
-          'Frozen retrieval findings (Phase 7A / 7A.1, n=400 eval questions) and human validation audits (K=5 / K=8 dev cohorts) are strictly separated.',
-          'Phase 7C end-to-end generation & judging remain pending; do not infer optimal end-to-end QA configurations from retrieval metrics alone.',
-          'No live external LLM calls occur from this dashboard. All displayed values load dynamically from FastAPI.',
+          'Frozen retrieval findings (Phase 7A / 7A.1, n=400 eval questions), the balanced generation subset (n=96 / 80 answerable), and dev human validation audits (K=5 / K=8) are strictly separated.',
+          'Under approved Option C, automated faithfulness, supported-answer coverage, and judge-based abstention appropriateness are NOT EVALUATED (null).',
+          'Estimated paid expenditure ($0.00) reflects Free-tier configuration without billing enabled; it is distinct from independently verified billing telemetry.',
         ]}
       />
     </div>

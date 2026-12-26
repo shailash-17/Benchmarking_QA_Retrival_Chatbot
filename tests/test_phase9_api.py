@@ -24,7 +24,7 @@ def test_health_benchmark_and_phase7c_pending() -> None:
         assert h["artifacts_available"] is True
         assert h["database_available"] is True
         assert h["frozen_indexes_valid"] is True
-        assert h["phase7c_status"] == "pending"
+        assert h["phase7c_status"] == "completed"
         assert h["live_generation_enabled"] is False
         # Stage 2 added 288 cached responses / 311 Gemini attempts; judge & Groq unchanged
         assert h["db_counts"]["generation_cache_count"] == 407
@@ -45,12 +45,16 @@ def test_health_benchmark_and_phase7c_pending() -> None:
 
         p7c = client.get("/api/experiments/phase7c")
         assert p7c.status_code == 200
-        pj = p7c.json()
-        assert pj["status"] == "pending"
-        assert pj["exact_match"] is None
-        assert pj["token_f1"] is None
-        assert pj["supported_answer_coverage"] is None
-        assert pj["final_configuration_ranking"] is None
+        pd = p7c.json()
+        assert pd["status"] == "completed"
+        assert pd["completed_generations"] == 288
+        assert pd["completed_judgments"] == 0
+        assert pd["faithfulness_status"] == "NOT_EVALUATED"
+        assert pd["automated_faithfulness"] is None
+        assert pd["supported_answer_coverage"] is None
+        assert pd["judge_based_abstention_appropriateness"] is None
+        assert len(pd["objective_metrics"]) == 3
+        assert pd["final_configuration_ranking"] is None
 
 
 def test_papers_pagination_retrieval_filters_and_validation() -> None:
@@ -96,7 +100,7 @@ def test_charts_allowlist_path_traversal_and_findings_report() -> None:
     with _real_client() as client:
         cl = client.get("/api/charts")
         assert cl.status_code == 200
-        assert cl.json()["count"] == 12
+        assert cl.json()["count"] == 27
 
         svg = client.get("/api/charts/01_chunking_recall_k8")
         assert svg.status_code == 200
@@ -108,7 +112,10 @@ def test_charts_allowlist_path_traversal_and_findings_report() -> None:
 
         rep = client.get("/api/reports/findings")
         assert rep.status_code == 200
-        assert "Phase 8A Research Findings" in rep.json()["markdown"]
+        assert "Final Objective Research Findings" in rep.json()["markdown"]
+        rep_v1 = client.get("/api/reports/findings?version=v1")
+        assert rep_v1.status_code == 200
+        assert "Phase 8A Research Findings" in rep_v1.json()["markdown"]
 
 
 def test_demo_retrieve_bm25_dev_only_and_live_qa_disabled() -> None:
@@ -168,6 +175,7 @@ def test_missing_and_corrupt_artifact_errors(tmp_path: Path) -> None:
         benchmark_dir=tmp_path / "bmk",
         db_path=tmp_path / "missing.db",
         analysis_dir=tmp_path / "analysis",
+        analysis_v2_dir=tmp_path / "analysis_v2",
         chunk_dev_dir=tmp_path / "chunks",
         index_dev_dir=tmp_path / "indexes",
         hf_cache_dir=tmp_path / "hf",

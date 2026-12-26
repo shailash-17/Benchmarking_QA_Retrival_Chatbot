@@ -28,10 +28,11 @@ def health_check(
     idx_valid = False
     p7c_status = "pending"
     if art_ok:
-        dash = artifacts.get_dashboard()
+        dash = artifacts.get_dashboard_v2()
         bmk_meta = dict(dash.get("benchmark_metadata", {}))  # type: ignore[arg-type]
         idx_valid = bool(bmk_meta.get("frozen_indexes_valid", False))
-        p7c_status = str(dict(dash.get("phase7c_end_to_end", {})).get("status", "pending"))  # type: ignore[arg-type]
+        p7c_raw = str(dict(dash.get("phase7c_end_to_end", {})).get("status", "pending")).lower()  # type: ignore[arg-type]
+        p7c_status = "completed" if p7c_raw == "completed" else "pending"
         bmk_m = artifacts.get_benchmark_manifest()
         bmk_sha = str(bmk_m.get("content_sha256") or bmk_m.get("manifest_content_sha256") or "")
         if not bmk_sha:
@@ -51,32 +52,56 @@ def health_check(
     )
 
 
+@router.get("/api/dashboard/v2")
+def get_dashboard_v2_endpoint(
+    artifacts: ResearchArtifactService = Depends(get_artifacts),  # noqa: B008
+) -> dict[str, object]:
+    """Return the validated Phase 8B `benchqa_dashboard_v2.json` payload (read-only)."""
+    return artifacts.get_dashboard_v2()
+
+
 @router.get("/api/experiments/phase7c", response_model=Phase7CStatusResponse)
 def get_phase7c_status(
     artifacts: ResearchArtifactService = Depends(get_artifacts),  # noqa: B008
 ) -> Phase7CStatusResponse:
-    dash = artifacts.get_dashboard()
+    dash = artifacts.get_dashboard_v2()
     p7c = dict(dash.get("phase7c_end_to_end", {}))  # type: ignore[arg-type]
+    limitations = [str(x) for x in list(dash.get("limitations", []))]  # type: ignore[arg-type]
     return Phase7CStatusResponse(
-        status="completed" if p7c.get("status") == "completed" else "pending",
+        status="completed" if str(p7c.get("status", "")).lower() == "completed" else "pending",
+        selected_option=str(p7c.get("selected_option") or "Option_C"),
         planned_configurations=3,
-        planned_questions=int(p7c.get("subset_questions") or 96),
-        planned_generations=288,
-        planned_judgments=288,
-        completed_generations=0,
+        planned_questions=96,
+        planned_generations=int(p7c.get("total_jobs") or 288),
+        planned_judgments=0,
+        completed_generations=int(p7c.get("successful_jobs") or 0),
         completed_judgments=0,
+        failed_jobs=int(p7c.get("failed_jobs") or 0),
+        missing_jobs=int(p7c.get("missing_jobs") or 0),
+        cumulative_stage2_attempts=int(p7c.get("cumulative_stage2_attempts") or 0),
+        transient_retries=int(p7c.get("transient_retries") or 0),
+        faculty_approval_method=str(p7c.get("faculty_approval_method") or ""),
+        returned_model_versions=dict(p7c.get("returned_model_versions") or {}),  # type: ignore[arg-type]
         judge_validation_status="INCONCLUSIVE_PROVISIONAL",
-        exact_match=p7c.get("exact_match"),  # type: ignore[arg-type]
-        token_f1=p7c.get("token_f1"),  # type: ignore[arg-type]
-        supported_answer_coverage=p7c.get("supported_answer_coverage"),  # type: ignore[arg-type]
-        faithfulness_substantive_valid=p7c.get("faithfulness_substantive_valid"),  # type: ignore[arg-type]
-        answerable_abstention_rate=p7c.get("answerable_abstention_rate"),  # type: ignore[arg-type]
-        unanswerable_abstention_rate=p7c.get("unanswerable_abstention_rate"),  # type: ignore[arg-type]
-        citation_completeness_rate=p7c.get("citation_completeness_rate"),  # type: ignore[arg-type]
-        final_configuration_ranking=p7c.get("final_configuration_ranking"),  # type: ignore[arg-type]
-        limitations=[
-            "Phase 7C has not yet been executed; all end-to-end metrics are null (not zero).",
-            "faithfulness_judge_v1 remains provisional (INCONCLUSIVE); faculty review pending.",
-            "288 unique ordered K=8 contexts verified ready across 96 unique frozen papers.",
-        ],
+        faithfulness_status="NOT_EVALUATED",
+        exact_match=None,
+        token_f1=None,
+        automated_faithfulness=None,
+        supported_answer_coverage=None,
+        faithfulness_substantive_valid=None,
+        judge_based_abstention_appropriateness=None,
+        answerable_abstention_rate=None,
+        unanswerable_abstention_rate=None,
+        citation_completeness_rate=None,
+        final_configuration_ranking=None,
+        objective_metrics=list(p7c.get("objective_metrics") or []),  # type: ignore[arg-type]
+        answer_type_breakdown=dict(p7c.get("answer_type_breakdown") or {}),  # type: ignore[arg-type]
+        abstention_analysis=dict(p7c.get("abstention_analysis") or {}),  # type: ignore[arg-type]
+        citation_integrity_audit=dict(p7c.get("citation_integrity_audit") or {}),  # type: ignore[arg-type]
+        retrieval_answer_gap_audit=dict(p7c.get("retrieval_answer_gap_audit") or {}),  # type: ignore[arg-type]
+        paired_statistical_results=dict(p7c.get("paired_statistical_results") or {}),  # type: ignore[arg-type]
+        latency_summary=dict(p7c.get("latency_summary") or {}),  # type: ignore[arg-type]
+        expenditure=dict(p7c.get("expenditure") or {}),  # type: ignore[arg-type]
+        recommendations=dict(p7c.get("recommendations") or {}),  # type: ignore[arg-type]
+        limitations=limitations,
     )

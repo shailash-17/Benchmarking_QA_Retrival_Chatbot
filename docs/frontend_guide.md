@@ -1,4 +1,4 @@
-# BenchQA — Phase 10 Frontend Dashboard Guide (`v0.10.0`)
+# BenchQA — Frontend Dashboard Guide (`v0.10.3`)
 
 > **Localhost Research Dashboard.** React + Vite + TypeScript + Tailwind CSS + Recharts connected read-only to the BenchQA FastAPI backend (`http://127.0.0.1:8000`). **Zero hardcoded metrics, zero simulated scores, zero browser-side AI API keys.**
 
@@ -32,9 +32,9 @@ frontend/
 3. **Chunking Analysis (`/chunking`):** Authoritative Phase 7A.1 full-depth matched token-budget view (`1024`, `2048`, `3072`) with optional overlay of superseded historical `top_10`-capped results, plus fixed-K (`3`, `5`, `8`, `10`) toggle.
 4. **Embeddings & Efficiency (`/embeddings`):** `all-MiniLM-L6-v2` vs `bge-small-en-v1.5` vs `gte-small` retrieval quality, Pareto scatter (offline CPU embedding minutes vs Recall@8), windowing counts, Top-K scaling curve, and marginal recall per 1k tokens.
 5. **Human Validation (`/validation`):** Separate `G0 K=5 (v3)`, `G1 K=5 challenge (v3)`, and `Fresh K=8 (v1)` cohorts with prominent **`INCONCLUSIVE — provisional automated judge`** warning, union-class Macro F1 sensitivity analysis, `Undefined` Kappa handling, and provenance disclosures (zero raw private comments).
-6. **End-to-End Experiments (`/experiments`):** Honest **Pending** state for Phase 7C (`96` questions × `3` configs, `288` planned calls). All scores are `null` (`Pending`) — no mock charts, no browser launch button. Automatically populates once real Phase 7C backend artifacts exist.
+6. **End-to-End Experiments (`/experiments`):** Completed Phase 7C-C (Option C) results (`288/288` jobs on `gemini-3.5-flash-lite`, `311` attempts, `23` retries, `801,500` successful tokens, `$0.00` estimated spend): objective metrics table, answer-type filter (`unanswerable` EM/F1 shown as `N/A`), citation integrity audit (answerable vs all-substantive, non-entailment disclaimer), 4-tier retrieval–answer gap chart, paired bootstrap 95% CI forest plot, and latency/token table. Automated faithfulness, supported-answer coverage, and judge-based abstention appropriateness remain **`NOT EVALUATED` (`null`)**.
 7. **QA Retrieval Sandbox (`/sandbox`):** Searchable `dev`-only paper selector (`36` papers), chunking/method/embedding/K controls with incompatible combos disabled, single-flight anti-duplicate guard, explicit monotonic latency breakdown (`queue_wait`, `model_load`, `query_embedding`, `index_load`, `search`, `end_to_end`), and disabled `Generate Answer` control.
-8. **Charts & Findings (`/reports`):** Interactive gallery of the 12 allowlisted Phase 8A pure-Python SVG figures (safe `<img>` rendering + SVG download) and pure-React safe Markdown rendering of `phase8a_research_findings.md`.
+8. **Charts & Findings (`/reports`):** Interactive gallery of `27` allowlisted pure-Python SVG figures (`15` final Phase 8B + `12` historical Phase 8A, safe `<img>` rendering + SVG download) and pure-React safe Markdown tabs for `final_research_findings.md`, `research_limitations.md`, and historical `phase8a_research_findings.md`.
 
 ## 3. Environment Configuration
 

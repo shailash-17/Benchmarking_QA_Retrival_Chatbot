@@ -44,6 +44,7 @@ export function RetrievalComparisonPage() {
   const extQ = useApiData((s) => benchqaApi.getRetrievalExtended(undefined, s));
   const bootQ = useApiData((s) => benchqaApi.getBootstrap(s));
   const brkQ = useApiData((s) => benchqaApi.getBreakdowns(s));
+  const p7cQ = useApiData((s) => benchqaApi.getPhase7CStatus(s));
 
   const filteredRows = useMemo(() => {
     const all = extQ.data?.rows ?? [];
@@ -401,6 +402,50 @@ export function RetrievalComparisonPage() {
           rowKey={(r) => `${r.config_id}__k${r.top_k}`}
           defaultSortKey="recall_at_k"
         />
+      )}
+
+      {/* Separate Balanced Generation Subset Comparison (n=96 / 80 answerable) */}
+      {(p7cQ.data?.objective_metrics?.length ?? 0) > 0 && (
+        <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-5 shadow-sm">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Balanced Generation Subset Retrieval (Strictly Separate Population: n=96 / 80 answerable)
+              </h3>
+              <p className="text-xs text-slate-600">
+                Do not combine these denominators with the full frozen retrieval benchmark (470
+                total / 400 primary retrieval-eligible). Fixed-size v1.1.0, K=8.
+              </p>
+            </div>
+            <StatusBadge tone="info" label="Subset n=96 (80 ans.)" compact />
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-indigo-100 bg-white">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50 text-left font-semibold text-slate-700">
+                <tr>
+                  <th className="px-3 py-2">Config</th>
+                  <th className="px-3 py-2">Denominator</th>
+                  <th className="px-3 py-2">Recall@8</th>
+                  <th className="px-3 py-2">MRR@8</th>
+                  <th className="px-3 py-2">Char Coverage@8</th>
+                  <th className="px-3 py-2">Mean Context Tokens</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono">
+                {(p7cQ.data?.objective_metrics ?? []).map((r) => (
+                  <tr key={r.config_id}>
+                    <td className="px-3 py-2 font-sans font-semibold text-slate-900">{r.label}</td>
+                    <td className="px-3 py-2">n=80 ans. ({r.total_records} total)</td>
+                    <td className="px-3 py-2">{formatPct(r.recall_at_8_mean)}</td>
+                    <td className="px-3 py-2">{formatPct(r.mrr_at_8_mean)}</td>
+                    <td className="px-3 py-2">{formatPct(r.coverage_weighted_recall_at_8)}</td>
+                    <td className="px-3 py-2">{formatNumber(r.mean_context_tokens_ref, 1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
 
       {/* Paired bootstrap CI forest plot */}

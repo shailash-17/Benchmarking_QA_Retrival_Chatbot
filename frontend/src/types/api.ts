@@ -272,23 +272,166 @@ export interface ValidationSummaryResponse {
   provenance_limitations: string[];
 }
 
+export interface ObjectiveMetricRow {
+  config_id: string;
+  label: string;
+  total_records: number;
+  success_count: number;
+  failed_count: number;
+  missing_count: number;
+  recall_at_8_mean: number | null;
+  mrr_at_8_mean: number | null;
+  coverage_weighted_recall_at_8: number | null;
+  mean_context_tokens_ref: number | null;
+  exact_match_mean: number | null;
+  token_f1_mean: number | null;
+  yes_no_accuracy: number | null;
+  answerable_abstention_rate: number | null;
+  unanswerable_abstention_rate: number | null;
+  overall_abstention_rate: number | null;
+  substantive_answer_coverage: number | null;
+  substantive_citation_validity: number | null;
+  substantive_citation_completeness: number | null;
+  faithfulness_status: 'NOT_EVALUATED';
+  automated_faithfulness: null;
+  supported_answer_coverage: null;
+}
+
+export interface AnswerTypeBreakdownEntry {
+  total: number;
+  success: number;
+  failed: number;
+  abstained: number;
+  exact_match_mean: number | null;
+  token_f1_mean: number | null;
+}
+
+export interface CitationBlock {
+  answer_level_all_valid: number;
+  answer_level_any_invalid: number;
+  missing_citations: number;
+  answer_level_validity_rate: number | null;
+  citation_id_total: number;
+  citation_id_invalid: number;
+  citation_id_level_validity_rate: number | null;
+  answers_with_citations?: number;
+  citation_id_valid?: number;
+}
+
+export interface CitationAuditEntry {
+  original_scope_note: string;
+  total_substantive_answers: number;
+  substantive_answerable_items: number;
+  substantive_unanswerable_items: number;
+  substantive_answerable: CitationBlock;
+  all_substantive_supplementary: CitationBlock;
+  entailment_disclaimer: string;
+}
+
+export interface GapTierEntry {
+  count: number;
+  abstained: number;
+  exact_match_mean: number | null;
+  token_f1_mean: number | null;
+}
+
+export interface GapAuditEntry {
+  original_7_bucket_counts: Record<string, number>;
+  supplementary_4_tier_counts: Record<string, GapTierEntry>;
+  supplementary_detailed_gap_counts: Record<string, number>;
+  descriptive_correlations_answerable: {
+    n: number;
+    recall_vs_token_f1_spearman: number | null;
+    recall_vs_token_f1_pearson: number | null;
+    recall_vs_exact_match_spearman: number | null;
+    recall_vs_abstention_spearman: number | null;
+    causality_note: string;
+  };
+}
+
+export interface PairedOptionCCI {
+  defined: boolean;
+  n_pairs: number;
+  n_papers: number;
+  resamples: number;
+  seed: number;
+  mean_diff_b_minus_a: number;
+  ci_low: number;
+  ci_high: number;
+}
+
+export interface LatencyBlock {
+  api_latency_ms: {
+    n: number;
+    mean: number | null;
+    median: number | null;
+    p95: number | null;
+    max: number | null;
+  };
+  retrieval_latency_ms: {
+    n: number;
+    mean: number | null;
+    median: number | null;
+    p95: number | null;
+  };
+  tokens_from_saved_predictions: {
+    input_tokens: number;
+    output_tokens: number;
+    total_tokens: number;
+  };
+}
+
 export interface Phase7CStatusResponse {
   status: 'pending' | 'completed';
+  selected_option?: string;
   planned_configurations: number;
   planned_questions: number;
   planned_generations: number;
   planned_judgments: number;
   completed_generations: number;
   completed_judgments: number;
+  failed_jobs?: number;
+  missing_jobs?: number;
+  cumulative_stage2_attempts?: number;
+  transient_retries?: number;
+  faculty_approval_method?: string | null;
+  returned_model_versions?: Record<string, number>;
   judge_validation_status: 'INCONCLUSIVE_PROVISIONAL';
+  faithfulness_status?: 'NOT_EVALUATED';
   exact_match: number | null;
   token_f1: number | null;
+  automated_faithfulness?: null;
   supported_answer_coverage: number | null;
   faithfulness_substantive_valid: number | null;
+  judge_based_abstention_appropriateness?: null;
   answerable_abstention_rate: number | null;
   unanswerable_abstention_rate: number | null;
   citation_completeness_rate: number | null;
   final_configuration_ranking: Array<Record<string, unknown>> | null;
+  objective_metrics?: ObjectiveMetricRow[];
+  answer_type_breakdown?: Record<string, Record<string, AnswerTypeBreakdownEntry>>;
+  abstention_analysis?: Record<string, Record<string, unknown>>;
+  citation_integrity_audit?: Record<string, CitationAuditEntry>;
+  retrieval_answer_gap_audit?: Record<string, GapAuditEntry>;
+  paired_statistical_results?: Record<
+    string,
+    {
+      primary_objective: Record<string, PairedOptionCCI>;
+      exploratory_supplementary: Record<string, PairedOptionCCI>;
+    }
+  >;
+  latency_summary?: Record<string, LatencyBlock>;
+  expenditure?: {
+    tier?: string;
+    project_display_name?: string;
+    project_id?: string;
+    estimated_paid_expenditure_usd?: number;
+    verified_provider_billing_telemetry_available?: boolean;
+    note?: string;
+    groq_calls_made?: number;
+    judge_calls_made?: number;
+  };
+  recommendations?: Record<string, unknown>;
   limitations: string[];
 }
 
@@ -296,6 +439,7 @@ export interface ChartItem {
   chart_id: string;
   title: string;
   filename: string;
+  group?: 'final_phase8b' | 'historical_phase8a';
   content_type: string;
 }
 

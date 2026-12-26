@@ -8,7 +8,7 @@ from pathlib import Path
 
 from benchqa.config import find_repo_root, load_base_config, load_benchmark_config, load_yaml
 
-API_VERSION = "0.9.0"
+API_VERSION = "0.10.3"
 DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -31,6 +31,7 @@ class ApiSettings:
     benchmark_dir: Path
     db_path: Path
     analysis_dir: Path
+    analysis_v2_dir: Path
     chunk_dev_dir: Path
     index_dev_dir: Path
     hf_cache_dir: Path
@@ -66,6 +67,7 @@ class ApiSettings:
             benchmark_dir=paths["benchmark_dir"] / bmk.benchmark_id,
             db_path=paths["db_path"],
             analysis_dir=paths["artifacts_dir"] / "phase8a_research_analysis",
+            analysis_v2_dir=paths["artifacts_dir"] / "phase8b_final_research_analysis",
             chunk_dev_dir=paths["artifacts_dir"] / "chunking_dev_v1_1",
             index_dev_dir=paths["index_cache_dir"],
             hf_cache_dir=root / "models" / "hf_cache",

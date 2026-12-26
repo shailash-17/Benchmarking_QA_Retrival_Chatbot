@@ -126,7 +126,8 @@ describe('API client & isolated page states (mocked exclusively in tests)', () =
         screen.getByText(/Phase 7C Frozen Generation & Judging Has Not Been Executed/i),
       ).toBeInTheDocument(),
     );
-    expect(screen.getAllByText('Pending').length).toBeGreaterThanOrEqual(7);
+    expect(screen.getByText(/Status: Pending execution/i)).toBeInTheDocument();
+    expect(screen.getByText(/genuinely null \(Pending\)/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /run|launch|execute/i })).toBeNull();
   });
 
@@ -257,5 +258,95 @@ describe('API client & isolated page states (mocked exclusively in tests)', () =
       expect(screen.getByRole('button', { name: /Generate Answer/i })).toBeDisabled(),
     );
     expect(screen.getByRole('button', { name: /Retrieve Evidence/i })).toBeEnabled();
+  });
+
+  it('renders completed Option C results with explicit NOT EVALUATED faithfulness labels', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        mockJsonResponse({
+          status: 'completed',
+          selected_option: 'Option_C',
+          planned_configurations: 3,
+          planned_questions: 96,
+          planned_generations: 288,
+          planned_judgments: 0,
+          completed_generations: 288,
+          completed_judgments: 0,
+          failed_jobs: 0,
+          missing_jobs: 0,
+          cumulative_stage2_attempts: 311,
+          transient_retries: 23,
+          faculty_approval_method: 'verbal (owner-reported)',
+          returned_model_versions: { 'gemini-3.5-flash-lite': 288 },
+          judge_validation_status: 'INCONCLUSIVE_PROVISIONAL',
+          faithfulness_status: 'NOT_EVALUATED',
+          exact_match: null,
+          token_f1: null,
+          automated_faithfulness: null,
+          supported_answer_coverage: null,
+          faithfulness_substantive_valid: null,
+          judge_based_abstention_appropriateness: null,
+          answerable_abstention_rate: null,
+          unanswerable_abstention_rate: null,
+          citation_completeness_rate: null,
+          final_configuration_ranking: null,
+          objective_metrics: [
+            {
+              config_id: 'C1_bm25_k8',
+              label: 'BM25 (Sparse, K=8)',
+              total_records: 96,
+              success_count: 96,
+              failed_count: 0,
+              missing_count: 0,
+              recall_at_8_mean: 0.7545,
+              mrr_at_8_mean: 0.3942,
+              coverage_weighted_recall_at_8: 0.6542,
+              mean_context_tokens_ref: 2023.18,
+              exact_match_mean: 0.025,
+              token_f1_mean: 0.1738,
+              yes_no_accuracy: 0.5,
+              answerable_abstention_rate: 0.275,
+              unanswerable_abstention_rate: 0.5625,
+              overall_abstention_rate: 0.3229,
+              substantive_answer_coverage: 0.6771,
+              substantive_citation_validity: 0.9138,
+              substantive_citation_completeness: 1.0,
+              faithfulness_status: 'NOT_EVALUATED',
+              automated_faithfulness: null,
+              supported_answer_coverage: null,
+            },
+          ],
+          answer_type_breakdown: {},
+          abstention_analysis: {},
+          citation_integrity_audit: {},
+          retrieval_answer_gap_audit: {},
+          paired_statistical_results: {},
+          latency_summary: {
+            C1_bm25_k8: {
+              api_latency_ms: { n: 96, mean: 2503.65, median: 1798.88, p95: 5829.73, max: 16572.92 },
+              retrieval_latency_ms: { n: 96, mean: 0.277, median: 0.242, p95: 0.47 },
+              tokens_from_saved_predictions: {
+                input_tokens: 256878,
+                output_tokens: 9388,
+                total_tokens: 266266,
+              },
+            },
+          },
+          expenditure: { estimated_paid_expenditure_usd: 0.0, groq_calls_made: 0, judge_calls_made: 0 },
+          limitations: ['Automated faithfulness is NOT_EVALUATED under Option C.'],
+        }),
+      ),
+    );
+    render(
+      <MemoryRouter>
+        <EndToEndExperimentsPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(screen.getByText(/Status: COMPLETED \(288\/288\)/i)).toBeInTheDocument(),
+    );
+    expect(screen.getAllByText(/NOT EVALUATED/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/288 \/ 288/)).toBeInTheDocument();
   });
 });

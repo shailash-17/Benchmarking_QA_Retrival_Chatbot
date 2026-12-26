@@ -90,6 +90,25 @@ export function HumanValidationPage() {
         <StatusBadge tone="warning" label="Judge status: INCONCLUSIVE — provisional automated judge" />
       </div>
 
+      {/* Option C Final Decision Banner */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-4 text-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-900">
+            Final Frozen Experiment Scope (Approved Option C)
+          </h3>
+          <StatusBadge tone="warning" label="Faithfulness: NOT EVALUATED" compact />
+        </div>
+        <p className="mt-1.5 text-xs leading-relaxed">
+          Because development-stage judge validation remained <strong>INCONCLUSIVE</strong>, the
+          frozen Phase 7C-C evaluation ran <strong>without</strong> automated faithfulness judging.
+          <strong> Automated faithfulness:</strong> NOT EVALUATED ·{' '}
+          <strong>Supported-answer coverage:</strong> NOT EVALUATED ·{' '}
+          <strong>Judge-based abstention appropriateness:</strong> NOT EVALUATED. Citation ID
+          validity measures supplied chunk membership only (not factual entailment), and
+          substantive answer coverage is not supported-answer coverage.
+        </p>
+      </div>
+
       {/* Mandatory prominent warning */}
       <div className="rounded-xl border-2 border-amber-300 bg-amber-50 px-5 py-4 text-amber-950">
         <div className="flex flex-wrap items-center justify-between gap-2">

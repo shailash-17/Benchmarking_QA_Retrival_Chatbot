@@ -248,8 +248,11 @@ export const benchqaApi = {
   getChartUrl: (chartId: string): string =>
     `${getApiBaseUrl()}/api/charts/${encodeURIComponent(chartId)}`,
 
-  getFindingsReport: (signal?: AbortSignal) =>
-    requestJson<FindingsReportResponse>('/api/reports/findings', { signal }),
+  getFindingsReport: (signal?: AbortSignal, version: 'v1' | 'v2' = 'v2') =>
+    requestJson<FindingsReportResponse>(`/api/reports/findings?version=${version}`, { signal }),
+
+  getLimitationsReport: (signal?: AbortSignal) =>
+    requestJson<FindingsReportResponse>('/api/reports/limitations', { signal }),
 
   /** Local CPU-only retrieval over `dev` papers. Never auto-retried on timeout. */
   demoRetrieve: (payload: DemoRetrieveRequest, signal?: AbortSignal) =>

@@ -156,21 +156,40 @@ class ValidationSummaryResponse(BaseModel):
 class Phase7CStatusResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["pending", "completed"]
+    selected_option: str = "Option_C"
     planned_configurations: int = 3
     planned_questions: int = 96
     planned_generations: int = 288
-    planned_judgments: int = 288
+    planned_judgments: int = 0
     completed_generations: int = 0
     completed_judgments: int = 0
+    failed_jobs: int = 0
+    missing_jobs: int = 0
+    cumulative_stage2_attempts: int = 0
+    transient_retries: int = 0
+    faculty_approval_method: str | None = None
+    returned_model_versions: dict[str, int] = Field(default_factory=dict)
     judge_validation_status: Literal["INCONCLUSIVE_PROVISIONAL"] = "INCONCLUSIVE_PROVISIONAL"
+    faithfulness_status: Literal["NOT_EVALUATED"] = "NOT_EVALUATED"
     exact_match: float | None = None
     token_f1: float | None = None
+    automated_faithfulness: float | None = None
     supported_answer_coverage: float | None = None
     faithfulness_substantive_valid: float | None = None
+    judge_based_abstention_appropriateness: float | None = None
     answerable_abstention_rate: float | None = None
     unanswerable_abstention_rate: float | None = None
     citation_completeness_rate: float | None = None
     final_configuration_ranking: list[dict[str, object]] | None = None
+    objective_metrics: list[dict[str, object]] = Field(default_factory=list)
+    answer_type_breakdown: dict[str, object] = Field(default_factory=dict)
+    abstention_analysis: dict[str, object] = Field(default_factory=dict)
+    citation_integrity_audit: dict[str, object] = Field(default_factory=dict)
+    retrieval_answer_gap_audit: dict[str, object] = Field(default_factory=dict)
+    paired_statistical_results: dict[str, object] = Field(default_factory=dict)
+    latency_summary: dict[str, object] = Field(default_factory=dict)
+    expenditure: dict[str, object] = Field(default_factory=dict)
+    recommendations: dict[str, object] = Field(default_factory=dict)
     limitations: list[str]
 
 
@@ -179,6 +198,7 @@ class ChartItem(BaseModel):
     chart_id: str
     title: str
     filename: str
+    group: Literal["final_phase8b", "historical_phase8a"] = "historical_phase8a"
     content_type: str = "image/svg+xml"
 
 
