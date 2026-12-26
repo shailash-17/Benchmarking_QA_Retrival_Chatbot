@@ -19,6 +19,7 @@ from benchqa.evaluation.judge_prompts import (
     get_judge_system_prompt,
 )
 from benchqa.evaluation.judge_schemas import (
+    JUDGE_VALIDATION_VERSION,
     VERDICT_TO_SCORE,
     JudgeConfig,
     JudgeInput,
@@ -175,8 +176,12 @@ def validate_judge_response(
                 "and boolean abstention_appropriate."
             )
     else:
-        abst_ok = judgment.verdict != "abstained" and judgment.score in (0, 1, 2)
-        if not abst_ok:
+        abst_ok = (
+            judgment.verdict != "abstained"
+            and judgment.score in (0, 1, 2)
+            and judgment.abstention_appropriate is None
+        )
+        if judgment.verdict == "abstained" or judgment.score not in (0, 1, 2):
             warnings.append(
                 "Input was abstained=false; expected non-abstained verdict with score in {0,1,2}."
             )
@@ -198,7 +203,11 @@ def validate_judge_response(
     if invalid_ids:
         warnings.append(f"Judge referenced unknown supporting_chunk_ids: {invalid_ids}")
 
+    is_valid = score_ok and abst_ok and (len(invalid_ids) == 0)
     return JudgeValidation(
+        validation_version=JUDGE_VALIDATION_VERSION,
+        is_semantically_valid=is_valid,
+        evaluation_state="valid" if is_valid else "invalid_semantic",
         verdict_score_consistent=score_ok,
         abstention_status_consistent=abst_ok,
         all_supporting_chunks_valid=(len(invalid_ids) == 0),

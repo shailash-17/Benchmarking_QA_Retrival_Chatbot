@@ -159,6 +159,21 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
+## Phase 6.3 — Evaluation Reliability & Final Protocol Preparation (Complete — Strictly Offline)
+
+**Goal:** Audit the 2 G3-K10 judge abstention-consistency slips, strengthen judge response validation (`v1.1.0`), prepare `faithfulness_judge_v2` candidate (without running it), and finalize the Phase 7 controlled retrieval & free-tier generation protocol/budgets — with zero live API calls and zero `frozen_eval` execution.
+
+**Completed Tasks:**
+- [x] Committed Phase 6.2 locally (`460d0c2`); verified caches (`95` gen / `86` judge), worksheets, and benchmark hash.
+- [x] Audited `71e4ba4e` and `73e83c54` (`artifacts/judge_reliability_audit_v1_1/audit_summary.json`, `docs/judge_reliability_audit.md`).
+- [x] Strengthened `validate_judge_response` (`validation_version="1.1.0"`, `is_semantically_valid`, `evaluation_state`, backward-compatible defaults) and added `build_validated_judge_audit`.
+- [x] Added candidate prompt `faithfulness_judge_v2` (`0ae4ff7b...`, NOT executed; `v1` preserved verbatim).
+- [x] Authored `docs/final_experiment_protocol.md` (`7` unique index configs / `10` deduplicated study rows + matched token-budget comparison) and `docs/final_experiment_budget.md` (Minimum/Balanced/Expanded free-tier plans).
+- [x] Added `tests/test_phase63_reliability.py`, passed `ruff check` and standalone `pytest -v`.
+- [ ] **Pending user input:** Genuine human annotations remain pending before locking Phase 7.
+
+---
+
 ## Phase 7 — Controlled Experiments & Final Frozen Evaluation (Planned — Awaiting Approval)
 
 **Planned Tasks:**

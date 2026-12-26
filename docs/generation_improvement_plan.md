@@ -17,7 +17,10 @@
 | Citation completeness (substantive) | `11/11` (`100%`) | `13/14` (`92.86%`) | `13/14` (`92.86%`) |
 | Substantive judge faithfulness (`0–2` / `0–1`) | `2.0000` / `1.0000` (`n=11`) | `2.0000` / `1.0000` (`n=14`) | `1.9286` / `0.9643` (`n=14`) |
 | Supported coverage (all `24`) | `11/24` (`45.83%`) | `14/24` (`58.33%`) | `13/24` (`54.17%`) |
-| Partially supported / Unsupported (substantive) | `0` / `0` | `0` / `0` | `1` / `0` *(2 abst. judge slips flagged)* |
+| Partially supported / Unsupported (substantive) | `0` / `0` | `0` / `0` | `1` / `0` *(2 abst. invalid_semantic excluded)* |
+| Valid abstention appropriateness | `10/13` (`76.9%`) | `5/10` (`50.0%`) | `6/8` (`75.0%`)* |
+
+*\*Under strict Phase 6.3 `v1.1.0` validation, `71e4ba4e` and `73e83c54` are excluded as `invalid_semantic` (`22/24` valid evaluation completeness). See [judge_reliability_audit.md](judge_reliability_audit.md) and [final_experiment_protocol.md](final_experiment_protocol.md).*
 
 ## 0. Completed G1 Measured Results (`qa_grounded_v1` vs. `qa_concise_v2`, `n = 24` `dev`)
 

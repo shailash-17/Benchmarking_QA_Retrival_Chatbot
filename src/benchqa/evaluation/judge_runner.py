@@ -487,3 +487,155 @@ def run_judge_pilot(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     return report
+
+
+def build_validated_judge_audit(
+    judge_jsonl_path: Path,
+    arm_label: str,
+) -> dict[str, object]:
+    """Offline strict v1.1.0 re-validation audit of saved judge JSONL (never edits raw files).
+
+    Explicitly separates:
+    - Raw parsed HTTP/schema-valid verdict counts vs. strictly semantically valid verdict counts.
+    - Semantically invalid records (excluded from valid faithfulness/abstention denominators).
+    - Missing/failed/unexecuted evaluations.
+    """
+    from benchqa.evaluation.judge_provider import validate_judge_response
+    from benchqa.evaluation.judge_schemas import JUDGE_VALIDATION_VERSION, JudgeChunk
+
+    records = [
+        JudgeResult.model_validate_json(ln)
+        for ln in judge_jsonl_path.read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
+    raw_verdicts: Counter[str] = Counter()
+    valid_verdicts: Counter[str] = Counter()
+    gen_abstained = 0
+    gen_substantive = 0
+    invalid_records: list[dict[str, object]] = []
+    failed_or_missing: list[str] = []
+    valid_subst_scores: list[int] = []
+    valid_abst_true = 0
+    valid_abst_false = 0
+    raw_abst_true = 0
+    raw_abst_false = 0
+
+    for res in records:
+        if res.input_abstained:
+            gen_abstained += 1
+        else:
+            gen_substantive += 1
+
+        if res.status != "success" or res.structured_judgment is None:
+            failed_or_missing.append(res.question_id)
+            continue
+
+        sj = res.structured_judgment
+        raw_verdicts[sj.verdict] += 1
+        if res.input_abstained:
+            if sj.abstention_appropriate is True:
+                raw_abst_true += 1
+            elif sj.abstention_appropriate is False:
+                raw_abst_false += 1
+
+        # Re-validate against strict v1.1.0 semantic consistency rules (NO rewriting!)
+        ji_stub = JudgeInput(
+            question_id=res.question_id,
+            paper_id=res.paper_id,
+            question_text="",
+            supplied_chunks=[
+                JudgeChunk(chunk_id=cid, rank=i, text="")
+                for i, cid in enumerate(res.supplied_chunk_ids, start=1)
+            ],
+            generated_answer="",
+            cited_chunk_ids=res.cited_chunk_ids,
+            abstained=res.input_abstained,
+        )
+        strict_val = validate_judge_response(sj, ji_stub)
+        if not strict_val.is_semantically_valid:
+            invalid_records.append(
+                {
+                    "question_id": res.question_id,
+                    "input_abstained": res.input_abstained,
+                    "raw_verdict": sj.verdict,
+                    "raw_score": sj.score,
+                    "raw_abstention_appropriate": sj.abstention_appropriate,
+                    "evaluation_state": strict_val.evaluation_state,
+                    "warnings": strict_val.warnings,
+                }
+            )
+            continue
+
+        valid_verdicts[sj.verdict] += 1
+        if not res.input_abstained and sj.score is not None:
+            valid_subst_scores.append(sj.score)
+        elif res.input_abstained:
+            if sj.abstention_appropriate is True:
+                valid_abst_true += 1
+            elif sj.abstention_appropriate is False:
+                valid_abst_false += 1
+
+    n_total = len(records)
+    valid_subst_n = len(valid_subst_scores)
+    valid_abst_n = valid_abst_true + valid_abst_false
+    valid_total = valid_subst_n + valid_abst_n
+    mean_raw = statistics.fmean(valid_subst_scores) if valid_subst_scores else None
+    mean_norm = (mean_raw / 2.0) if mean_raw is not None else None
+
+    return {
+        "arm": arm_label,
+        "source_file": str(judge_jsonl_path),
+        "validation_version": JUDGE_VALIDATION_VERSION,
+        "total_items": n_total,
+        "generator_abstained_count": gen_abstained,
+        "generator_substantive_count": gen_substantive,
+        "raw_verdict_distribution": {
+            "supported": raw_verdicts.get("supported", 0),
+            "partially_supported": raw_verdicts.get("partially_supported", 0),
+            "unsupported": raw_verdicts.get("unsupported", 0),
+            "abstained": raw_verdicts.get("abstained", 0),
+        },
+        "validated_verdict_distribution": {
+            "supported": valid_verdicts.get("supported", 0),
+            "partially_supported": valid_verdicts.get("partially_supported", 0),
+            "unsupported": valid_verdicts.get("unsupported", 0),
+            "abstained": valid_verdicts.get("abstained", 0),
+        },
+        "invalid_judgment_count": len(invalid_records),
+        "invalid_records": invalid_records,
+        "failed_or_missing_count": len(failed_or_missing),
+        "failed_or_missing_qids": failed_or_missing,
+        "valid_evaluation_completeness_rate": (
+            round(valid_total / n_total, 4) if n_total else None
+        ),
+        "faithfulness_substantive_valid_only": {
+            "denominator": valid_subst_n,
+            "mean_score_0_to_2": round(mean_raw, 4) if mean_raw is not None else None,
+            "mean_normalized_0_to_1": round(mean_norm, 4) if mean_norm is not None else None,
+        },
+        "abstention_appropriateness_raw": {
+            "denominator": raw_abst_true + raw_abst_false,
+            "appropriate_count": raw_abst_true,
+            "inappropriate_count": raw_abst_false,
+            "appropriate_rate": (
+                round(raw_abst_true / (raw_abst_true + raw_abst_false), 4)
+                if (raw_abst_true + raw_abst_false)
+                else None
+            ),
+        },
+        "abstention_appropriateness_valid_only": {
+            "denominator": valid_abst_n,
+            "appropriate_count": valid_abst_true,
+            "inappropriate_count": valid_abst_false,
+            "appropriate_rate": (
+                round(valid_abst_true / valid_abst_n, 4) if valid_abst_n else None
+            ),
+        },
+        "supported_answer_coverage_all": {
+            "denominator": n_total,
+            "valid_supported_count": valid_verdicts.get("supported", 0),
+            "valid_supported_rate": (
+                round(valid_verdicts.get("supported", 0) / n_total, 4) if n_total else None
+            ),
+        },
+    }

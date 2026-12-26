@@ -14,12 +14,22 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 JUDGE_IMPLEMENTATION_VERSION = "1.0.0"
+JUDGE_VALIDATION_VERSION = "1.1.0"
 JUDGE_SCHEMA_VERSION = "1.0.0"
 FAITHFULNESS_RUBRIC_VERSION = "faithfulness_rubric_v1"
 JUDGE_PROMPT_VERSION = "faithfulness_judge_v1"
 
 JudgeVerdict = Literal["supported", "partially_supported", "unsupported", "abstained"]
 JudgeStatus = Literal["success", "failed", "quota_stopped", "skipped_budget"]
+EvaluationState = Literal[
+    "valid",
+    "invalid_semantic",
+    "invalid_schema",
+    "missing",
+    "failed",
+    "quota_stopped",
+    "skipped_budget",
+]
 
 VERDICT_TO_SCORE: dict[str, int | None] = {
     "supported": 2,
@@ -110,9 +120,17 @@ class JudgeUsage(BaseModel):
 
 
 class JudgeValidation(BaseModel):
-    """Explicit consistency validation for judge output against input metadata."""
+    """Explicit consistency validation for judge output against input metadata.
+
+    Backward-compatible defaults allow existing v1.0.0 SQLite cache records to load
+    cleanly; callers computing strict metrics should re-run `validate_judge_response`
+    or `build_validated_judge_audit`.
+    """
 
     model_config = ConfigDict(extra="forbid")
+    validation_version: str = JUDGE_VALIDATION_VERSION
+    is_semantically_valid: bool = True
+    evaluation_state: EvaluationState = "valid"
     verdict_score_consistent: bool
     abstention_status_consistent: bool
     all_supporting_chunks_valid: bool

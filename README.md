@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** Phase 6.2 (Controlled Top-K Experiment G3 on `dev`) **complete**: `G0 (K=5)`, `G3-K8`, and `G3-K10` generation + independent Groq judging + cache replays are complete (`$0.00`). Provisional Top-K recommendation: **`G3-K8`** (`Recall@8=0.85`, `14/24 = 58.33%` supported, `0/14` unsupported). Human validation remains **pending genuine independent annotator submissions**. Frozen `eval` split (144 papers, 470 questions) remains untouched. No frontend code exists yet.
+> **Project Status:** Phase 6.3 (Offline Evaluation Reliability Audit & Phase 7 Protocol Preparation) complete. Provisional dev baseline adopted: **`G3-K8`** (`fixed_size v1.1.0`, `all-MiniLM-L6-v2`, dense FAISS, `within_paper`, `Top-K = 8`, `qa_grounded_v1`). Strict `v1.1.0` judge validation, `faithfulness_judge_v2` candidate (NOT executed), and Phase 7 protocol/budget docs ([docs/final_experiment_protocol.md](docs/final_experiment_protocol.md), [docs/final_experiment_budget.md](docs/final_experiment_budget.md)) are ready. **Zero live inference calls made in Phase 6.3.** Human validation remains **PENDING**. Frozen `eval` split (144 papers, 470 questions) remains untouched. No frontend code exists yet.
 
 ## Research Modules
 

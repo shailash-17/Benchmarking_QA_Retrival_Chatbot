@@ -202,3 +202,20 @@ remain distinct from wrong answers via both all-`yes_no` and substantive-only de
   chained command immediately after heavy Python/PyTorch subprocesses can intermittently raise
   `STATUS_INVALID_HANDLE` (`0xc0000008`). Run `.venv\Scripts\python.exe -m pytest -v` standalone
   (or avoid concurrent heavy Python processes) — no dependency reinstallation is needed.
+
+## 13. Strict Judge Semantic Validation (`v1.1.0`) & Agreement Rules (Phase 6.3)
+
+- `abstained = true` requires `verdict = "abstained"`, `score = null`, and boolean
+  `abstention_appropriate`.
+- `abstained = false` requires `verdict ∈ {"supported", "partially_supported", "unsupported"}`,
+  exact matching score `{2, 1, 0}`, and `abstention_appropriate = null`.
+- All `supporting_chunk_ids` must exist verbatim in supplied context.
+- Records failing semantic consistency receive `evaluation_state = "invalid_semantic"` and are
+  **excluded** from validated verdict distributions, faithfulness means, and
+  abstention-appropriateness denominators — never silently rewritten.
+- **Agreement methodology:** Report exact % agreement, Cohen's $\kappa$, linear/quadratic weighted
+  $\kappa$, confusion matrices, per-class P/R/F1, macro F1, binary (`supported` vs.
+  `not_fully_supported`), and separate abstention-appropriateness agreement. Degenerate classes
+  return `defined = False, value = None`. Keep the G0 pilot (`HV_...`) distinct from the G1
+  challenge set (`HVG1_...`); do **not** claim the challenge set is representative of the full
+  benchmark, and never reuse judge-tuning annotations for final independent validation.
