@@ -52,24 +52,46 @@ retrieval gains are separated from raw context-length advantages.
 - Context token counts (common MiniLM reference tokenizer + model-specific counts).
 - Paper-clustered paired bootstrap 95% CIs (`2000` resamples, `seed=42`).
 
-## 3. Fixed Stratified `frozen_eval` Generation & Judging Protocol
+## 3. Pre-Registered 96-Question `frozen_eval` Generation & Judging Protocol (Balanced Plan)
 
-To evaluate genuine LLM answers and faithfulness within free-tier quotas, draw **one deterministic
-stratified subset** from `frozen_eval` **before viewing any `frozen_eval` retrieval results**
-(`seed = 42`, balanced across answer types, preferring `primary_eval_eligible` for answerable
-items and sampling at most 1–2 questions per paper where possible to maximize paper-level
-independence).
+Generated deterministically from metadata **before** running any `frozen_eval` retrieval,
+generation, or judging (`seed = 42`, manifest saved at
+`artifacts/phase7_plan/frozen_eval_96_subset_manifest.json`):
 
-- **Locked generator & judge:** `gemini-3.5-flash-lite` (`temperature=0.0`, `thinking_level=MINIMAL`,
-  `max_output_tokens=512`, `max_input_context_tokens=4096`) and `openai/gpt-oss-120b` (strict
-  `v1.1.0` validator + final human-validated prompt version `v1` or `v2`).
-- **Eligibility & unanswerable handling:** Include ~15% `unanswerable` questions so abstention
-  specificity is measured alongside answerable recall/faithfulness. Unanswerable items remain
-  excluded from EM/F1 (`defined=False`) and evaluated strictly for abstention behavior.
-- **Paired design:** Every selected retrieval configuration receives the **exact same question IDs**.
+- **Manifest SHA-256 (locked):** `2f70800fd1b5696eb19f16a06d2d1cf1ddf6178eeb885b28dea7ac60ca875fcf`
+- **Sample size & paper independence:** **`96` questions across `96` unique papers**
+  (`max_questions_per_paper = 1`, zero intra-paper clustering!).
+- **Stratification:** `extractive: 36`, `abstractive: 24`, `yes_no: 20`, `unanswerable: 16`
+  (`80` primary-eval-eligible answerable + `16` unanswerable).
+- **Three paired retrieval configurations (same `96` questions for all three):**
+  1. **`BM25`** (`fixed_size v1.1.0`, `rank-bm25`, `k1=1.5`, `b=0.75`, `K=8`) — **lexical only; does NOT use embeddings.**
+  2. **`Dense FAISS`** (`fixed_size v1.1.0`, `all-MiniLM-L6-v2`, `IndexFlatIP`, `K=8`) — provisional baseline.
+  3. **`Hybrid RRF`** (`fixed_size v1.1.0`, `BM25 + MiniLM dense`, `rrf_k=60`, `K=8`).
+- **Locked generator & judge:** `gemini-3.5-flash-lite` (`qa_grounded_v1`, `temperature=0.0`,
+  `thinking_level=MINIMAL`, `max_output_tokens=512`, `max_input_context_tokens=4096`) and
+  `openai/gpt-oss-120b` (**`faithfulness_judge_v1` retained unless genuine human validation
+  demonstrates need for modification**; strict `v1.1.0` validator applied).
+- **Pre-registered primary metrics:**
+  - Retrieval: `Recall@8` (paragraph-ID union), `MRR@8`, character-coverage-weighted `Recall@8`.
+  - End-to-end QA: `supported_answer_coverage` (all `96` items), `faithfulness_substantive_valid_only`
+    (`0–2` raw and `0–1` normalized), `answerable_abstention_rate` (`n=80`),
+    `unanswerable_abstention_rate` (`n=16`), `citation_completeness_rate` (substantive answers).
+- **Pre-registered secondary metrics:** `Exact Match`, `Token F1` (overall & per type),
+  supplementary normalized `yes_no` accuracy, `abstention_appropriateness_valid_only`, context
+  tokens, latency, and `valid_evaluation_completeness_rate`.
+- **Statistical methods:** Paired bootstrap 95% confidence intervals (`2,000` resamples, `seed=42`;
+  paper-level = question-level for the `96`-paper subset since `1` question/paper; paper-clustered
+  for the `400`-question retrieval study), paired improved/regressed/unchanged counts, and
+  explicit reporting of degenerate/undefined cases.
 - **Invalid/missing handling:** Exclude `invalid_semantic`, `invalid_schema`, `failed`,
-  `quota_stopped`, and `skipped_budget` from valid faithfulness/abstention denominators; report
-  all states and completeness rates explicitly.
-- **Human-validation gate:** Run `frozen_eval` generation + judging **only after** genuine
-  independent human annotations validate the judge on `dev`. Do **not** tune prompts or reuse
-  `frozen_eval` annotations for judge tuning.
+  `quota_stopped`, and `skipped_budget` from valid faithfulness and abstention-appropriateness
+  denominators; never silently rewrite raw outputs or treat failed requests as wrong answers.
+- **Pre-registered configuration-selection rules (locked prior to execution):**
+  1. Primary tie-break hierarchy: (a) highest `valid_supported_answer_coverage` across all `96`
+     items, provided substantive `unsupported_rate <= 0.05` and substantive
+     `citation_completeness_rate >= 0.90`; (b) higher `unanswerable_abstention_rate`; (c) higher
+     `Recall@8` / `Token F1`; (d) lower mean context tokens / latency.
+  2. Do **not** alter these selection rules or subset IDs after viewing `frozen_eval` results.
+  3. **Human-validation gate:** Do **not** execute `frozen_eval` generation/judging until genuine
+     independent human annotations validate the judge on `dev`. Never tune and validate a judge on
+     the same human annotations.

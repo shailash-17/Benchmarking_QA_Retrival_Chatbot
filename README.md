@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** **Phase 7A (Frozen 144-Paper Retrieval Benchmark, `$0.00` CPU-only) COMPLETE.** Evaluated all `470` `frozen_eval` questions (`400` primary retrieval-eligible) across `7` unique index configs, `10` primary study rows, `28` extended config×K cells, and matched-context-token-budget comparisons (`1024`/`2048`/`3072`). Highest Recall@8: **`Hybrid RRF` (`0.8512`)**; highest MRR@8: **`MiniLM Dense` (`0.5324`)**. **Zero live Gemini/Groq calls** (`google_genai=103`, `groq=87`). Human validation remains **PENDING**. No Phase 7B/7C live generation or frontend code executed yet.
+> **Project Status:** **Phase 7A + 7A.1 (Frozen Retrieval Benchmark & Unconstrained Matched-Token-Budget Amendment, `$0.00` CPU-only) COMPLETE.** All `720` FAISS + `144` BM25 frozen eval indexes passed deep validation (`0` errors). Removing the `top_10` cap revealed a **major chunk-size confounding effect**: under fixed `K=8`, `fixed_size` led (`0.8379`), whereas under **equal token budgets (`1024`/`2048`/`3072`)**, **`semantic` led paragraph Recall** (`0.6539` / `0.8491` / **`0.9537`**) and **`section_aware` led char-weighted coverage** (`0.5768` / **`0.7917`** / **`0.9059`**). **Zero live Gemini/Groq calls** (`google_genai=103`, `groq=87`). Human validation remains **PENDING**.
 
 ## Research Modules
 
@@ -218,6 +218,29 @@ $env:HF_HUB_OFFLINE = "1"
 ```
 
 See [docs/annotation_guidelines.md](docs/annotation_guidelines.md) for the blind human-annotation rubric and toy examples, and [docs/generation_improvement_plan.md](docs/generation_improvement_plan.md) for the proposed single-factor generation-quality study.
+
+## Phase 7A & 7A.1 Frozen Retrieval Benchmark & Matched-Budget Amendment (Offline, `$0.00`)
+
+Keep Hugging Face offline using the pinned local cache inside the workspace:
+
+```powershell
+$env:HF_HOME = "C:\Users\Shailash\Downloads\scientific_paper_qa\models\hf_cache"
+$env:HF_HUB_OFFLINE = "1"
+
+# 1. Validate frozen benchmark & deep-audit all 720 FAISS + 144 BM25 frozen eval indexes
+.venv\Scripts\benchqa.exe validate-benchmark
+.venv\Scripts\benchqa.exe validate-indexes --eval-deep
+
+# 2. Reproduce full Phase 7A frozen retrieval benchmark (uses cached chunks/embeddings/indexes)
+.venv\Scripts\python.exe -c "from pathlib import Path; from benchqa.config import find_repo_root, load_base_config, load_benchmark_config; from benchqa.cli import _load_split_papers, _load_split_questions_and_gold, _get_ref_tokenizer; from benchqa.embeddings.engine import load_model_profiles; from benchqa.experiments.phase7a_retrieval import run_phase7a_frozen_retrieval; r=find_repo_root(); b=load_base_config(repo_root=r).paths.resolve(r)['benchmark_dir']/load_benchmark_config(repo_root=r).benchmark_id; ps=_load_split_papers(b,'eval'); qs,g=_load_split_questions_and_gold(b,'eval'); pr,_=load_model_profiles(r/'configs'/'embedding_models.yaml'); run_phase7a_frozen_retrieval(papers=ps, questions=qs, gold_by_qid=g, chunk_artifacts_dir=r/'artifacts'/'chunking_eval_v1_1', profiles=pr, embedding_cache_dir=r/'cache'/'embeddings_eval', index_cache_dir=r/'cache'/'indexes_eval', retrieval_cache_dir=r/'cache'/'retrieval_eval', output_dir=r/'artifacts'/'frozen_retrieval_phase7a', ref_tokenizer=_get_ref_tokenizer(r), use_cache=True)"
+
+# 3. Reproduce Phase 7A.1 unconstrained matched-token-budget amendment (uses full-rankings cache)
+.venv\Scripts\python.exe -c "from benchqa.config import find_repo_root, load_base_config, load_benchmark_config; from benchqa.cli import _load_split_papers, _load_split_questions_and_gold, _get_ref_tokenizer; from benchqa.embeddings.engine import load_model_profiles; from benchqa.experiments.phase7a1_audit import run_corrected_matched_token_budget; r=find_repo_root(); b=load_base_config(repo_root=r).paths.resolve(r)['benchmark_dir']/load_benchmark_config(repo_root=r).benchmark_id; ps=_load_split_papers(b,'eval'); qs,g=_load_split_questions_and_gold(b,'eval'); pr,_=load_model_profiles(r/'configs'/'embedding_models.yaml'); run_corrected_matched_token_budget(papers=ps, questions=qs, gold_by_qid=g, chunk_artifacts_dir=r/'artifacts'/'chunking_eval_v1_1', minilm_profile=pr['minilm_l6_v2'], embedding_cache_dir=r/'cache'/'embeddings_eval', index_cache_dir=r/'cache'/'indexes_eval', retrieval_cache_dir=r/'cache'/'retrieval_eval', original_matched_json=r/'artifacts'/'frozen_retrieval_phase7a'/'matched_token_budget.json', output_dir=r/'artifacts'/'frozen_retrieval_phase7a1_matched_budget', ref_tokenizer=_get_ref_tokenizer(r), use_cache=True)"
+
+# 4. Run linter and full automated test suite (strictly standalone on Windows)
+.venv\Scripts\ruff.exe check src tests
+.venv\Scripts\python.exe -m pytest -v
+```
 
 ## Security & Research Integrity
 

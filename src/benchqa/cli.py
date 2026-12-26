@@ -804,6 +804,33 @@ def cmd_validate_indexes(args: argparse.Namespace) -> int:
     from benchqa.config import load_yaml
 
     root = find_repo_root()
+    if getattr(args, "eval_deep", False):
+        from benchqa.embeddings.engine import load_model_profiles
+        from benchqa.experiments.phase7a1_audit import validate_frozen_indexes_deep
+
+        base_cfg = load_base_config(repo_root=root)
+        bmk_cfg = load_benchmark_config(repo_root=root)
+        bmk_dir = base_cfg.paths.resolve(root)["benchmark_dir"] / bmk_cfg.benchmark_id
+        eval_papers = _load_split_papers(bmk_dir, split="eval")
+        dev_papers = _load_split_papers(bmk_dir, split="dev")
+        profiles, _ = load_model_profiles(root / "configs" / "embedding_models.yaml")
+        exp_models = {
+            p.model_name: {"revision": p.model_revision, "dim": p.embedding_dim}
+            for p in profiles.values()
+        }
+        idx_root = Path(args.index_dir) if args.index_dir else root / "cache" / "indexes_eval"
+        chunk_dir = root / "artifacts" / "chunking_eval_v1_1"
+        report = validate_frozen_indexes_deep(
+            index_root=idx_root,
+            chunk_artifacts_dir=chunk_dir,
+            expected_paper_ids={p.paper_id for p in eval_papers},
+            dev_paper_ids={p.paper_id for p in dev_papers},
+            expected_models=exp_models,
+            faiss_subdir="faiss_eval",
+        )
+        print(json.dumps(report, indent=2))
+        return 0 if report["valid"] else 1
+
     ret_yaml = load_yaml(root / "configs" / "retrieval.yaml")
     p_cfg = ret_yaml.get("paths", {})
     idx_root = (
@@ -1703,6 +1730,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_vidx = sub.add_parser("validate-indexes", help="Validate persisted BM25 and FAISS indexes")
     p_vidx.add_argument("--index-dir", default=None)
+    p_vidx.add_argument(
+        "--eval-deep",
+        action="store_true",
+        help="Deep audit of 720 eval FAISS + 144 BM25 indexes",
+    )
     p_vidx.set_defaults(func=cmd_validate_indexes)
 
     p_rstats = sub.add_parser("retrieval-stats", help="Display retrieval matrix summary metrics")

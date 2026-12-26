@@ -186,6 +186,17 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
+## Phase 7A.1 — Matched-Token-Budget Correction & Deep Frozen Index Audit (Complete — Post-Execution Amendment, Offline)
+
+**Completed Tasks:**
+- [x] Committed Phase 7A locally (`0d3d3af`); preserved all original Phase 7A outputs, caches, and blind worksheets untouched.
+- [x] Removed `top_10` truncation from matched-context-token-budget comparison using full within-paper exact FAISS rankings (`470/470` × `3` strategies reproduced original `top_10` prefix with `0` mismatches).
+- [x] **Major finding (post-execution amendment):** Under equal token budgets (`1024`/`2048`/`3072`), **`semantic` led paragraph Recall** (`0.6539`/`0.8491`/`0.9537`) and **`section_aware` led char-weighted coverage** (`0.5768`/`0.7917`/`0.9059`), overturning the chunk-size-confounded fixed-`K=8` ordering.
+- [x] Deep-validated all `720` FAISS + `144` BM25 frozen eval indexes (`error_count: 0`, `3.0s`) via `benchqa validate-indexes --eval-deep`.
+- [x] Verified cache replay byte-identical SHA-256 hashes, Ruff lint, standalone `pytest -v`, and unchanged `google_genai=103` / `groq=87`.
+
+---
+
 ## Phase 7B/7C — Human Validation, Judge Calibration & Frozen Generation/Judging (Planned — Awaiting Approval)
 
 **Planned Tasks:**
