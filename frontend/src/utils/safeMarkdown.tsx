@@ -8,43 +8,100 @@ import React from 'react';
 
 function renderInline(text: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
-  // Code spans take strict precedence so `*` or `**` inside/near backticks never corrupt spans.
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*(?!\s)[^*]+(?<!\s)\*)/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
+  let i = 0;
   let key = 0;
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
+  let buf = '';
+
+  const flush = () => {
+    if (buf) {
+      nodes.push(buf);
+      buf = '';
     }
-    const token = match[0];
-    if (token.startsWith('`') && token.endsWith('`')) {
-      nodes.push(
-        <code
-          key={key++}
-          className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em] text-slate-800"
-        >
-          {token.slice(1, -1)}
-        </code>,
-      );
-    } else if (token.startsWith('**') && token.endsWith('**')) {
-      nodes.push(
-        <strong key={key++} className="font-semibold text-slate-900">
-          {renderInline(token.slice(2, -2))}
-        </strong>,
-      );
-    } else if (token.startsWith('*') && token.endsWith('*')) {
-      nodes.push(
-        <em key={key++} className="italic">
-          {token.slice(1, -1)}
-        </em>,
-      );
+  };
+
+  while (i < text.length) {
+    // 1) Inline code span (`...`)
+    if (text[i] === '`') {
+      const end = text.indexOf('`', i + 1);
+      if (end !== -1) {
+        flush();
+        nodes.push(
+          <code
+            key={key++}
+            className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em] text-slate-800"
+          >
+            {text.slice(i + 1, end)}
+          </code>,
+        );
+        i = end + 1;
+        continue;
+      }
     }
-    lastIndex = match.index + token.length;
+
+    // 2) Bold span (**...**) — skips `*` inside backtick code spans
+    if (text.startsWith('**', i) && text[i + 2] && text[i + 2] !== ' ') {
+      let j = i + 2;
+      let end = -1;
+      while (j < text.length) {
+        if (text[j] === '`') {
+          const ce = text.indexOf('`', j + 1);
+          if (ce !== -1) {
+            j = ce + 1;
+            continue;
+          }
+        }
+        if (text.startsWith('**', j) && text[j - 1] !== ' ') {
+          end = j;
+          break;
+        }
+        j++;
+      }
+      if (end !== -1) {
+        flush();
+        nodes.push(
+          <strong key={key++} className="font-semibold text-slate-900">
+            {renderInline(text.slice(i + 2, end))}
+          </strong>,
+        );
+        i = end + 2;
+        continue;
+      }
+    }
+
+    // 3) Italic span (*...*) — skips `*` inside backtick code spans (handles *`code`*!)
+    if (text[i] === '*' && text[i + 1] && text[i + 1] !== ' ' && text[i + 1] !== '*') {
+      let j = i + 1;
+      let end = -1;
+      while (j < text.length) {
+        if (text[j] === '`') {
+          const ce = text.indexOf('`', j + 1);
+          if (ce !== -1) {
+            j = ce + 1;
+            continue;
+          }
+        }
+        if (text[j] === '*' && text[j - 1] !== ' ') {
+          end = j;
+          break;
+        }
+        j++;
+      }
+      if (end !== -1) {
+        flush();
+        nodes.push(
+          <em key={key++} className="italic">
+            {renderInline(text.slice(i + 1, end))}
+          </em>,
+        );
+        i = end + 1;
+        continue;
+      }
+    }
+
+    buf += text[i];
+    i++;
   }
-  if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
-  }
+  flush();
   return nodes;
 }
 

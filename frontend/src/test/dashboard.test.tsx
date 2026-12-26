@@ -59,11 +59,17 @@ describe('formatting & statistical guards', () => {
 describe('SafeMarkdown security', () => {
   it('renders markup text safely without injecting script elements', () => {
     const { container } = render(
-      <SafeMarkdown markdown={'# Heading\n\n<script>window.__xss=1</script> **bold**'} />,
+      <SafeMarkdown
+        markdown={
+          '# Heading\n\n<script>window.__xss=1</script> **bold**\n\n*`Macro F1 (Union*)`: sensitivity metric.*'
+        }
+      />,
     );
     expect(container.querySelector('script')).toBeNull();
     expect(screen.getByText('Heading')).toBeInTheDocument();
     expect(screen.getByText('bold')).toBeInTheDocument();
+    expect(screen.getByText('Macro F1 (Union*)').tagName).toBe('CODE');
+    expect(container.textContent).not.toContain('`');
   });
 });
 
@@ -111,7 +117,7 @@ describe('API client & isolated page states (mocked exclusively in tests)', () =
       ),
     );
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <EndToEndExperimentsPage />
       </MemoryRouter>,
     );
@@ -192,7 +198,7 @@ describe('API client & isolated page states (mocked exclusively in tests)', () =
       ),
     );
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <HumanValidationPage />
       </MemoryRouter>,
     );
@@ -243,7 +249,7 @@ describe('API client & isolated page states (mocked exclusively in tests)', () =
       }),
     );
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <SandboxPage />
       </MemoryRouter>,
     );

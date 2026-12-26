@@ -197,7 +197,17 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 10 — Professional React Research Dashboard (Complete — Localhost-Only, `$0.00`)
+## Phase 10.2 — Controlled Dependency Security Remediation (Complete — Branch `chore/phase10-2-security-remediation`, `$0.00`)
+
+- [x] Created isolated local maintenance branch `chore/phase10-2-security-remediation` from `e160a68` (not yet merged into `main`, no remote push).
+- [x] Remediated all `10` baseline npm advisories (`0` remaining across both `npm audit` and `npm audit --omit=dev`): upgraded `vitest 2.1.9 → 4.1.12`, `jsdom 25.0.1 → 31.3.0`, and `react-router-dom 6.30.6 → 7.18.8` (declarative mode only, zero `--force`, zero overrides).
+- [x] Fixed inline Markdown code-inside-italic rendering in `frontend/src/utils/safeMarkdown.tsx` without modifying preserved Phase 8A report artifacts.
+- [x] Documented full advisory analysis and before/after hashes in `docs/dependency_security_review.md`.
+- [ ] **Awaiting approval:** Review Phase 10.2 completion report before merging into `main`.
+
+---
+
+## Phase 10 — Professional React Research Dashboard (Complete — Localhost-Only, `$0.00`, Commit `e160a68`)
 
 - [x] Corrected Phase 9 dense retrieval latency attribution (`queue_wait`, `model_load`, `query_embedding`, `index_load`, `search`, `end_to_end`), regenerated `openapi_v0_9_0.json`, added timing regression test (`114/114` pytest passed), and committed Phase 9 locally (`cfa698e`).
 - [x] Built modular React + Vite + TypeScript + Tailwind CSS + Recharts + React Router + Lucide dashboard under `frontend/` with strict typing, zero hardcoded metrics, safe pure-React Markdown & `<img>` SVG rendering, and responsive navy sidebar layout.
