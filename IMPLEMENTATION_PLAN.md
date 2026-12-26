@@ -174,7 +174,19 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 7 — Controlled Experiments & Final Frozen Evaluation (Planned — Awaiting Approval)
+## Phase 7A — Final Frozen Retrieval Benchmark (Complete — CPU-Only, `$0.00`)
+
+**Completed Tasks:**
+- [x] Verified `04f1001`, benchmark hash (`06da352d...`), and pre-registered 96-Q subset hash (`2f70800f...`); saved `protocol_snapshot.json`.
+- [x] Chunked all `144` `frozen_eval` papers (`fixed_size`: `3,352`, `section_aware`: `4,224`, `semantic`: `4,896`; `100%` char/paragraph coverage, `0` errors/warnings).
+- [x] Sequentially embedded & indexed all `7` unique configs on CPU (`2` threads, batch `16`, peak RSS `479.98 MB`, `63.71 MB` cache disk, `0` live LLM calls).
+- [x] Exported `primary_10_comparison.{csv,json}`, `extended_28_comparison.{csv,json}`, `matched_token_budget.{csv,json}`, `bootstrap_comparisons.json`, `answer_type_breakdowns_k8.json`, and full `470`-Q JSONLs under `artifacts/frozen_retrieval_phase7a/`.
+- [x] Key findings (`n=400`, `144` papers): `fixed_size` significantly outperformed `section_aware` (`-0.1597` R@8) and `semantic` (`-0.1061` R@8); `Hybrid RRF` led R@8 (`0.8512`, `+0.0133` vs. `Dense` CI `[-0.0184, +0.0446]`); `BM25` trailed significantly (`-0.0601` R@8, `-0.1243` MRR@8); `BGE-small` matched `MiniLM` (`-0.0045` R@8); `GTE-small` trailed MRR@8 (`-0.0522`, CI `[-0.0900, -0.0177]`).
+- [ ] **Pending:** Human validation & explicit approval before Phase 7B/7C live generation/judging.
+
+---
+
+## Phase 7B/7C — Human Validation, Judge Calibration & Frozen Generation/Judging (Planned — Awaiting Approval)
 
 **Planned Tasks:**
 1. **Retrieval dependencies (CPU-only):** Install `faiss-cpu` and `rank-bm25` (`pip install -e ".[retrieval]"`).
