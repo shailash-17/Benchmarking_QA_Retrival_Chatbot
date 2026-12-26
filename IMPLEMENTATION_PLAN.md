@@ -197,6 +197,15 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
+## Phase 8A — Offline Research Analysis & Results Processing (Complete — `$0.00`)
+
+- [x] Committed Phase 7B–7B.3 baseline locally (`61a8a26`).
+- [x] Implemented `src/benchqa/analysis/{loader,charts,pipeline}.py` + CLI `benchqa run-analysis` (`0.24s`, peak RSS `133.45 MB`, `25` SHA-256-verified source artifacts, strict `dev`/`eval` separation, zero hardcoded scores).
+- [x] Generated `artifacts/phase8a_research_analysis/`: `7` CSV tables, `3` JSON summaries, **`12` publication-quality native SVG charts** (zero new dependencies), versioned `benchqa_dashboard_v1.json` (explicit `null`/`pending` for Phase 7C), `phase8a_research_findings.md`, and `analysis_manifest.json`.
+- [ ] **Awaiting approval:** Review Phase 8A, then authorize Phase 9 (FastAPI) / Phase 10 (React Dashboard) and/or Phase 7C.
+
+---
+
 ## Phase 7B.3 — `K=8` Human Validation & Judge Acceptance (Complete — Recommendation: `INCONCLUSIVE`)
 
 - [x] **Artifacts (`artifacts/human_validation_k8_results_v1/`, kept separate from prior `K=5` `v1`/`v2`/`v3`):** Validated & strictly imported both shuffled workbooks (`48/48`, `0` errors, `0` leaks, sheet protection intact).

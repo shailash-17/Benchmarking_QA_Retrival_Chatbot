@@ -1609,6 +1609,32 @@ def cmd_compute_agreement(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_run_analysis(args: argparse.Namespace) -> int:
+    from benchqa.analysis.pipeline import run_phase8a_analysis
+
+    root = find_repo_root()
+    out_dir = (
+        Path(args.output_dir)
+        if args.output_dir
+        else root / "artifacts" / "phase8a_research_analysis"
+    )
+    manifest = run_phase8a_analysis(repo_root=root, output_dir=out_dir)
+    print(
+        json.dumps(
+            {
+                "status": "ok",
+                "output_dir": str(out_dir),
+                "chart_count": manifest["chart_count"],
+                "source_artifact_count": manifest["source_artifact_count"],
+                "elapsed_seconds": manifest["elapsed_seconds"],
+                "new_api_calls": manifest["new_api_calls"],
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="benchqa", description="BenchQA CLI (Phases 1-6)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1834,6 +1860,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_ca.add_argument("--judge-file", default=None)
     p_ca.add_argument("--output", default=None)
     p_ca.set_defaults(func=cmd_compute_agreement)
+
+    p_an = sub.add_parser(
+        "run-analysis", help="Run offline Phase 8A research analysis and export charts/JSON"
+    )
+    p_an.add_argument("--output-dir", default=None)
+    p_an.set_defaults(func=cmd_run_analysis)
 
     return parser
 

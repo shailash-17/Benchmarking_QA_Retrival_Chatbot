@@ -1,7 +1,19 @@
-"""Statistical results analysis and evidence-based recommendations.
+"""Phase 8A offline research analysis, visualization, and dashboard data export package."""
 
-Responsibilities (Phase 3):
-- Rank measured configurations with confidence intervals derived solely from SQLite experiment logs.
-- Perform 4-way retrieval-vs-answer gap analysis and error breakdown.
-- Generate transparent trade-off recommendations without synthetic fallbacks.
-"""
+from benchqa.analysis.loader import (
+    ANALYSIS_SCHEMA_VERSION,
+    ArtifactIntegrityError,
+    LoadedAnalysisArtifacts,
+    load_analysis_artifacts,
+    verify_hash_match,
+)
+from benchqa.analysis.pipeline import run_phase8a_analysis
+
+__all__ = [
+    "ANALYSIS_SCHEMA_VERSION",
+    "ArtifactIntegrityError",
+    "LoadedAnalysisArtifacts",
+    "load_analysis_artifacts",
+    "run_phase8a_analysis",
+    "verify_hash_match",
+]
