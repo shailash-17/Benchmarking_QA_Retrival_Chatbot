@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** **Phase 7B.4 Supervised Human Audit COMPLETE (`D. INCONCLUSIVE`, `PROVENANCE_ANOMALY_FLAGGED`, `$0.00`; faculty review `pending`).** **Phase 10.2 Security Remediation MERGED to `main` (`6e9b329`: `0` npm vulnerabilities).** **Phase 10/10.1 (`e160a68`), Phase 9 (`cfa698e`), Phase 8A (`c8e680a`), & Phase 7A/7A.1 COMPLETE.** Phase 7C NOT auto-authorized.
+> **Project Status:** **Phase 7B.5 Judge Refinement & Faculty Review Brief READY ([docs/faculty_review_brief.md](docs/faculty_review_brief.md), `faithfulness_judge_v3` offline candidate, `$0.00`).** **Phase 7B.4 (`c8d6a7b`): `D. INCONCLUSIVE` (`PROVENANCE_ANOMALY_FLAGGED`).** **Phase 10.2 (`6e9b329`), Phase 10/10.1 (`e160a68`), Phase 9 (`cfa698e`), Phase 8A (`c8e680a`), & Phase 7A/7A.1 COMPLETE.** Phase 7C awaits faculty/owner pathway decision (Option A, B, or C).
 
 ## Research Modules
 

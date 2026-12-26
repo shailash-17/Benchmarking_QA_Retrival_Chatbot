@@ -197,7 +197,18 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
-## Phase 7B.4 — Supervised Human Audit Analysis (Complete — Outcome: `D. INCONCLUSIVE`, `$0.00`)
+## Phase 7B.5 — Judge Refinement & Research Recovery Planning (Complete — Offline, `$0.00`)
+
+- [x] Committed Phase 7B.4 documentation locally (`c8d6a7b`); preserved all prior validation artifacts and original evaluator submissions untouched.
+- [x] Inspected exact judge rationales for all `9` Phase 7B.4 flagged items (confirmed completeness confusion, abstention semantic slips, terse Yes/No nuance, and 2 items where judge cited verifiable text contradicting unverified human comments).
+- [x] Added offline candidate **`faithfulness_judge_v3`** (`faithfulness_rubric_v2`) in `src/benchqa/evaluation/judge_prompts.py` while preserving `v1` (`a74d8435…`) and `v2` (`0ae4ff7b…`) byte-for-byte unchanged, plus regression tests in `tests/test_phase63_reliability.py`.
+- [x] Checked disjoint unused `dev` pool (`76` Qs / `28` papers: `65` extractive, `7` yes/no, `3` abstractive, `1` unanswerable).
+- [x] Authored `docs/faculty_review_brief.md` comparing **Options A, B, and C** with API/day budgets and faculty decision items.
+- [ ] **Awaiting faculty & project-owner decision:** Choose Option A, B, or C before running any live pilot or Phase 7C.
+
+---
+
+## Phase 7B.4 — Supervised Human Audit Analysis (Complete — Outcome: `D. INCONCLUSIVE`, Commit `c8d6a7b`, `$0.00`)
 
 - [x] Backed up and strictly validated both completed 24-item workbooks (`48/48` schema-valid, `0` errors/warnings, byte-identical protected fields).
 - [x] Flagged **`PROVENANCE_ANOMALY_FLAGGED`**: `24/24` byte-identical comments, `2/2` identical `unsupported_claims`, and `supervisor_initials = "N/A"` despite `7/7 YES` declarations.

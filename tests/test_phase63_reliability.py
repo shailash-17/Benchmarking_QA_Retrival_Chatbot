@@ -140,6 +140,27 @@ def test_judge_v2_prompt_candidate_isolated_from_v1() -> None:
     assert 'MUST ALWAYS output `"verdict": "abstained"`' in p2
 
 
+def test_judge_v3_prompt_candidate_preserves_v1_and_v2() -> None:
+    h1 = compute_judge_prompt_hash("faithfulness_judge_v1")
+    h2 = compute_judge_prompt_hash("faithfulness_judge_v2")
+    h3 = compute_judge_prompt_hash("faithfulness_judge_v3", "faithfulness_rubric_v2")
+    assert h1 == "a74d843549e3fa234707a7812a8543da8d9e402c18a9fc1043c1d223c8985ee6"
+    assert h2 == "0ae4ff7bea265500ccd4ce4ee5f0d04691ede3cb306e5f335464011c76503130"
+    assert h3 == "648f895472236fb6b76b3d55e41c28da21512e2614998ee2ea32042c1938d23c"
+    assert h3 not in (h1, h2)
+    p3 = get_judge_system_prompt("faithfulness_judge_v3")
+    for phrase in (
+        "Do NOT downgrade a factually supported statement",
+        "Do NOT penalize brevity alone",
+        "compound Yes/No",
+        "contradicted_claims",
+        "abstention_appropriate",
+        "verbatim in <supplied_evidence>",
+        "faithfulness_rubric_v2",
+    ):
+        assert phrase in p3
+
+
 def test_phase7_unique_configuration_deduplication() -> None:
     # Study A (chunking), B (retrieval), C (embedding), D (Top-K)
     configs = [
