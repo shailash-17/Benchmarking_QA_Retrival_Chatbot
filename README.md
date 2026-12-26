@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** **Phase 8A offline research analysis COMPLETE (`0.24s`, `12` SVG charts, `25` SHA-256-verified source artifacts, `$0.00`).** **Phase 7A + 7A.1 COMPLETE**; **Phase 7B.2 `K=8` pilot COMPLETE** (`google_genai=128`, `groq=111`); **Phase 7B.3 `K=8` human validation `INCONCLUSIVE`** (judge `v1` provisional). Phase 7C, Phase 9 (FastAPI), and Phase 10 (React Dashboard) await explicit approval.
+> **Project Status:** **Phase 9 FastAPI backend COMPLETE (`v0.9.0`, localhost-only, read-only SQLite, `17` endpoints, `0` live AI calls, `$0.00`).** **Phase 8A offline analysis COMPLETE (`c8e680a`, `12` SVG charts).** **Phase 7A + 7A.1 COMPLETE**; **Phase 7B.2/7B.3 `K=8` pilot & validation `INCONCLUSIVE`** (judge `v1` provisional). Phase 10 (React Dashboard) and Phase 7C await explicit approval.
 
 ## Research Modules
 

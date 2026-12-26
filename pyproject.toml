@@ -51,10 +51,10 @@ analysis = [
     "scipy>=1.13,<2",
 ]
 
-# API & dashboard backend dependencies (deferred to Phase 3)
+# API & dashboard backend dependencies (Phase 9)
 api = [
     "fastapi>=0.115,<1",
-    "uvicorn[standard]>=0.30,<1",
+    "uvicorn>=0.30,<1",
 ]
 
 # Human validation workbook export dependencies (Phase 7B.2)

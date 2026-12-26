@@ -390,6 +390,11 @@ class EmbeddingEngine:
     def model_loaded(self) -> bool:
         return self._backend is not None
 
+    def ensure_loaded(self) -> None:
+        """Eagerly initialize tokenizer and model backend without encoding any text."""
+        self._ensure_tokenizer()
+        self._ensure_backend()
+
     def unload(self) -> None:
         """Explicitly unload model weights & tokenizer to free host RAM before next model."""
         if self._backend is not None:

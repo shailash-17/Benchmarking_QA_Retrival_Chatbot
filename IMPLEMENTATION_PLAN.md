@@ -197,6 +197,16 @@ This plan decomposes BenchQA into controlled phases with explicit exit criteria 
 
 ---
 
+## Phase 9 — FastAPI Backend (Complete — Localhost-Only, Read-Only, `$0.00`)
+
+- [x] Committed Phase 8A baseline locally (`c8e680a`).
+- [x] Installed minimal dependencies (`fastapi 0.168.5`, `uvicorn 0.58.0`, `starlette 1.11.2`; `pip check` clean; zero upgrades to ML packages).
+- [x] Implemented `src/benchqa/api/` (`config.py`, `errors.py`, `schemas.py`, `dependencies.py`, `app.py`, `services/{db,artifacts,retrieval_demo}.py`, `routers/{health,benchmark,retrieval,validation,charts,demo}.py`) — `17` endpoints, strict CORS, read-only SQLite, allowlisted SVG charts, lazy CPU-only `dev`-only retrieval demo, and gated `/api/demo/qa` (`503 live_generation_disabled`).
+- [x] Exported OpenAPI spec (`artifacts/phase9_api/openapi_v0_9_0.json`), authored `docs/api_reference.md`, and verified live localhost smoke test.
+- [ ] **Awaiting approval:** Review Phase 9 before starting Phase 10 (React Dashboard) or Phase 7C.
+
+---
+
 ## Phase 8A — Offline Research Analysis & Results Processing (Complete — `$0.00`)
 
 - [x] Committed Phase 7B–7B.3 baseline locally (`61a8a26`).
