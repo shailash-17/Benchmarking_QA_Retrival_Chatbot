@@ -59,7 +59,11 @@ class RateLimiter:
         try:
             now = self._clock()
             utc_date = datetime.fromtimestamp(now, tz=UTC).strftime("%Y-%m-%d")
-            daily_used = self.store.count_requests_on_date(self.provider, utc_date)
+            daily_used_utc = self.store.count_requests_on_date(self.provider, utc_date)
+            # Conservative rolling 24h guard prevents premature reset vs provider's
+            # midnight Pacific Time (UTC-8 PST / UTC-7 PDT) RPD reset schedule.
+            rolling_24h_used = self.store.count_requests_since(self.provider, now - 86_400.0)
+            daily_used = max(daily_used_utc, rolling_24h_used)
         except Exception as exc:
             raise QuotaExhaustedError(
                 f"Fail-closed: unable to verify daily quota ledger for '{self.provider}': {exc}"
@@ -69,7 +73,8 @@ class RateLimiter:
         if daily_used >= self.rpd:
             raise QuotaExhaustedError(
                 f"Daily quota exhausted for provider '{self.provider}' "
-                f"on {utc_date}: {daily_used}/{self.rpd} requests used."
+                f"(utc_date={utc_date}: {daily_used_utc}, rolling_24h: {rolling_24h_used}) "
+                f">= {self.rpd} requests."
             )
 
         # 2. Sliding 60-second RPM & TPM pacing with fail-closed exhaustion guard

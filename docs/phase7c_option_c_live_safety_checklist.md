@@ -4,14 +4,14 @@
 
 | # | Safety Check | Requirement | Current Status |
 | --- | --- | --- | --- |
-| 1 | Faculty Approval | Genuine approval JSON matching `docs/faculty_approval_template.json` (`faculty_approval_status: "APPROVED"`, `selected_option: "Option_C"`, non-empty `approved_by`, `approval_date`, `approval_evidence_reference`, `approved_research_scope`, `recorded_by`). | **PENDING** |
+| 1 | Faculty Approval | Genuine approval JSON matching `docs/faculty_approval_template.json` (`faculty_approval_status: "APPROVED"`, `selected_option: "Option_C"`, non-empty `approved_by`, `approval_date`, `approval_evidence_reference`, `approved_research_scope`, `recorded_by`). Owner reports mentor approved Option C; **written metadata fields remain missing**. | **PENDING** |
 | 2 | Owner Live Authorization | Explicit `--authorize-live` flag supplied at execution time by the project owner. | **PENDING** |
-| 3 | Current Gemini Project | Confirm `.env` `GEMINI_API_KEY` belongs to the intended Google AI Studio project (never print/log key). | **PENDING** |
-| 4 | Free-Tier Eligibility | Confirm project is on Google AI Studio **Free tier** only. | **PENDING** |
-| 5 | Billing Status | Confirm **billing is disabled** so zero paid spend can occur. | **PENDING** |
-| 6 | Exact Model Availability | Confirm `gemini-3.5-flash-lite` is active and supports `generateContent` + JSON schema (`thinking_level=MINIMAL`). | **PENDING** |
-| 7 | Current RPM / TPM / RPD Limits | Re-verify live account limits in AI Studio (local conservative defaults: `10 RPM`, `200,000 TPM`, `450 RPD`). | **PENDING** |
-| 8 | Remaining Daily Quota | Confirm enough remaining UTC-day RPD for planned batch (target `288` calls, hard cap `332` cumulative attempts). | **PENDING** |
+| 3 | Current Gemini Project | `.env` `GEMINI_API_KEY` suffix check vs `Gd5A`: **`MATCH`** (`Gemini API Key 2`, `Default Gemini Project`, ID `gen-lang-client-0126425374`, created `2026-12-26`). **Discrepancy:** earlier screenshots showed **`project1`**; programmatic equality between `project1` and `gen-lang-client-0126425374` **cannot** be established via SDK metadata. | **PENDING (Manual Confirmation)** |
+| 4 | Free-Tier Eligibility | Screenshot for `Gemini API Key 2` / `Default Gemini Project` (`gen-lang-client-0126425374`) shows **Free tier**. | **OWNER-CONFIRMED** |
+| 5 | Billing Status | Earlier `project1` screenshot showed no billing configured. **Confirm billing is disabled specifically for `gen-lang-client-0126425374` (`Default Gemini Project`).** | **PENDING (Project-Specific Confirmation)** |
+| 6 | Exact Model Availability | Live read-only `models.get("gemini-3.5-flash-lite")` against the configured `Gd5A` key returned `models/gemini-3.5-flash-lite` (`generateContent`, `1,048,576` in / `65,536` out, `thinking=true`, `max_temperature=2.0`). | **VERIFIED (Read-Only API)** |
+| 7 | Current RPM / TPM / RPD Limits | Latest rate-limit screenshot shows `15 RPM`, `250,000 TPM`, `500 RPD` (local conservative caps: `10 RPM`, `200,000 TPM`, `450 RPD`). **Confirm these limits apply specifically to `gen-lang-client-0126425374` (`Default Gemini Project`).** | **PENDING (Project-Specific Confirmation)** |
+| 8 | Remaining Daily Quota | SQLite `api_usage_ledger`: `2026-12-25` = `103` (`19:11–21:02 UTC`, prior PT day); `2026-12-26` = `25` (`10:59–11:01 UTC`, current PT day); rolling 24h = **`128`**, leaving **`322`** slots under local `450` rolling-24h cap (until `2026-12-26T19:11 UTC`). | **CONSERVATIVE HEADROOM: 322 / 450** |
 | 9 | Cumulative 332-Attempt Cap | Enforced via durable `attempt_budget_state.json` + SQLite `api_usage_ledger` (`in_flight` pre-invoke reservation; never resets across restarts). | **VERIFIED (Offline Code & Tests)** |
 | 10 | No Groq / No Judge | `judge_enabled = False`; `GroqProvider` is never imported or initialized; `0` Groq calls planned. | **VERIFIED (Offline Code & Tests)** |
 | 11 | No Paid / Model Fallback | `allow_fallback = False`; stops cleanly on error/quota without switching models or providers. | **VERIFIED (Offline Code & Tests)** |

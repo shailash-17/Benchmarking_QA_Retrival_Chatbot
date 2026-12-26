@@ -404,7 +404,39 @@ def test_rate_limiter_fails_closed_on_tpm_rpm_rpd_and_ledger_error(tmp_path: Pat
     with pytest.raises(QuotaExhaustedError, match="Daily quota exhausted"):
         lim_rpd.acquire(estimated_tokens=100)
 
-    # 4. Unreadable ledger fails closed
+    # 4. Rolling 24h guard prevents premature reset across UTC midnight vs PT (UTC-8) reset
+    db_24h = tmp_path / "rl_24h.db"
+    store_24h = GenerationStore(db_24h)
+    # 2026-12-25 23:30:00 UTC (epoch = 1798241400.0)
+    prev_ts = 1_798_241_400.0
+    # 2026-12-26 00:30:00 UTC (1 hour later, NEW UTC date, STILL SAME Pacific day!)
+    next_utc_day_ts = prev_ts + 3600.0
+    store_24h.record_api_attempt(
+        "google_genai", "m", "q_prev", 1, "success", total_tokens=100, timestamp_epoch=prev_ts
+    )
+    lim_24h = RateLimiter(
+        store_24h,
+        "google_genai",
+        requests_per_minute=10,
+        requests_per_day=1,
+        tokens_per_minute=5000,
+        clock_fn=lambda: next_utc_day_ts,
+    )
+    with pytest.raises(QuotaExhaustedError, match="rolling_24h: 1"):
+        lim_24h.acquire(estimated_tokens=50)
+
+    # After full 24h + 1s elapses, rolling guard clears cleanly
+    lim_24h_after = RateLimiter(
+        store_24h,
+        "google_genai",
+        requests_per_minute=10,
+        requests_per_day=1,
+        tokens_per_minute=5000,
+        clock_fn=lambda: prev_ts + 86_401.0,
+    )
+    assert lim_24h_after.acquire(estimated_tokens=50) == 0.0
+
+    # 5. Unreadable ledger fails closed
     class _BrokenStore:
         def count_requests_on_date(self, provider: str, utc_date: str) -> int:
             raise sqlite3.OperationalError("database locked")
