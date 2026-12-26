@@ -1609,6 +1609,55 @@ def cmd_compute_agreement(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_phase7c_option_c(args: argparse.Namespace) -> int:
+    from benchqa.chunking.tokenizers import HuggingFaceTokenCounter
+    from benchqa.experiments.phase7c_option_c import (
+        CONSERVATIVE_RPD,
+        MAX_LIVE_ATTEMPTS_BUDGET,
+        evaluate_option_c_artifacts,
+        run_option_c_dry_run,
+        run_option_c_live,
+        run_stage1_preflight,
+    )
+
+    root = find_repo_root()
+    out_dir = Path(args.output_dir) if args.output_dir else None
+
+    if args.mode == "evaluate":
+        report = evaluate_option_c_artifacts(repo_root=root, output_dir=out_dir)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0
+
+    tok = HuggingFaceTokenCounter(
+        model_name="sentence-transformers/all-MiniLM-L6-v2",
+        revision="1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    )
+    if args.mode == "preflight":
+        res = run_stage1_preflight(repo_root=root, ref_tokenizer=tok, output_dir=out_dir)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0 if res["context_verification_passed"] else 1
+    if args.mode == "dry-run":
+        res = run_option_c_dry_run(repo_root=root, ref_tokenizer=tok, output_dir=out_dir)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0 if res["dry_run_passed"] else 1
+    if args.mode == "run":
+        approval_path = Path(args.faculty_approval_file) if args.faculty_approval_file else None
+        res = run_option_c_live(
+            repo_root=root,
+            ref_tokenizer=tok,
+            authorize_live=bool(args.authorize_live),
+            faculty_approval_path=approval_path,
+            output_dir=out_dir,
+            max_attempts=args.max_attempts
+            if args.max_attempts is not None
+            else MAX_LIVE_ATTEMPTS_BUDGET,
+            rpd_limit=args.rpd_limit if args.rpd_limit is not None else CONSERVATIVE_RPD,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+    raise ValueError(f"Unsupported mode: {args.mode}")
+
+
 def cmd_run_analysis(args: argparse.Namespace) -> int:
     from benchqa.analysis.pipeline import run_phase8a_analysis
 
@@ -1866,6 +1915,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_an.add_argument("--output-dir", default=None)
     p_an.set_defaults(func=cmd_run_analysis)
+
+    p_p7cc = sub.add_parser(
+        "phase7c-option-c",
+        help="Phase 7C-C (Option C) offline preflight/dry-run/evaluate and gated Stage 2 runner",
+    )
+    p_p7cc.add_argument(
+        "--mode",
+        choices=["preflight", "dry-run", "run", "evaluate"],
+        default="preflight",
+    )
+    p_p7cc.add_argument("--authorize-live", action="store_true")
+    p_p7cc.add_argument("--faculty-approval-file", default=None)
+    p_p7cc.add_argument("--max-attempts", type=int, default=None)
+    p_p7cc.add_argument("--rpd-limit", type=int, default=None)
+    p_p7cc.add_argument("--output-dir", default=None)
+    p_p7cc.set_defaults(func=cmd_phase7c_option_c)
 
     return parser
 

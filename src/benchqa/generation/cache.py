@@ -113,7 +113,11 @@ class GenerationStore:
         return connect_db(self.db_path)
 
     def get_cached_success(self, cache_key: str) -> GenerationResult | None:
-        """Return a cached successful `GenerationResult` with `cache_hit=True`, else None."""
+        """Return a validated cached successful `GenerationResult` with `cache_hit=True`.
+
+        Invalid, corrupted, non-success, or structurally incomplete cache entries are
+        never returned as valid hits.
+        """
         conn = self._conn()
         try:
             row = conn.execute(
@@ -122,8 +126,11 @@ class GenerationStore:
             ).fetchone()
             if row is None:
                 return None
-            parsed = GenerationResult.model_validate_json(row["result_json"])
-            if parsed.status != "success":
+            try:
+                parsed = GenerationResult.model_validate_json(row["result_json"])
+            except Exception:
+                return None
+            if parsed.status != "success" or parsed.structured_answer is None:
                 return None
             return parsed.model_copy(update={"cache_hit": True})
         finally:
@@ -173,6 +180,91 @@ class GenerationStore:
             with conn:
                 cur = conn.execute("DELETE FROM generation_cache WHERE cache_key = ?", (cache_key,))
                 return int(cur.rowcount)
+        finally:
+            conn.close()
+
+    def reserve_api_attempt(
+        self,
+        provider: str,
+        model_id: str,
+        question_id: str,
+        attempt_number: int,
+        reserved_tokens: int,
+        error_summary: str | None = None,
+        timestamp_epoch: float | None = None,
+    ) -> int:
+        """Durably insert an `in_flight` attempt row BEFORE calling an external provider.
+
+        Ensures interrupted requests with uncertain remote consumption remain counted
+        toward daily quota (RPD), rolling TPM, and cumulative run budgets.
+        """
+        now_epoch = time.time() if timestamp_epoch is None else timestamp_epoch
+        now_dt = datetime.fromtimestamp(now_epoch, tz=UTC)
+        conn = self._conn()
+        try:
+            with conn:
+                cur = conn.execute(
+                    """
+                    INSERT INTO api_usage_ledger (
+                        timestamp_epoch, utc_date, provider, model_id, question_id,
+                        attempt_number, status, http_status, input_tokens, output_tokens,
+                        total_tokens, latency_ms, error_summary, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, 'in_flight', NULL, NULL, NULL, ?, NULL, ?, ?)
+                    """,
+                    (
+                        now_epoch,
+                        now_dt.strftime("%Y-%m-%d"),
+                        provider,
+                        model_id,
+                        question_id,
+                        attempt_number,
+                        reserved_tokens,
+                        error_summary,
+                        now_dt.isoformat(),
+                    ),
+                )
+                return int(cur.lastrowid or 0)
+        finally:
+            conn.close()
+
+    def finalize_api_attempt(
+        self,
+        ledger_id: int,
+        status: str,
+        http_status: int | None = None,
+        input_tokens: int | None = None,
+        output_tokens: int | None = None,
+        total_tokens: int | None = None,
+        latency_ms: float | None = None,
+        error_summary: str | None = None,
+    ) -> None:
+        """Update a previously reserved `in_flight` ledger row after provider return."""
+        conn = self._conn()
+        try:
+            with conn:
+                conn.execute(
+                    """
+                    UPDATE api_usage_ledger
+                    SET status = ?,
+                        http_status = ?,
+                        input_tokens = ?,
+                        output_tokens = ?,
+                        total_tokens = COALESCE(?, total_tokens),
+                        latency_ms = ?,
+                        error_summary = ?
+                    WHERE ledger_id = ?
+                    """,
+                    (
+                        status,
+                        http_status,
+                        input_tokens,
+                        output_tokens,
+                        total_tokens,
+                        latency_ms,
+                        error_summary,
+                        ledger_id,
+                    ),
+                )
         finally:
             conn.close()
 

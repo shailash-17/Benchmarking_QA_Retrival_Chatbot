@@ -2,7 +2,7 @@
 
 **BenchQA** is a reproducible, research-grade evaluation framework for retrieval-augmented generation (RAG) over scientific research papers using the **QASPER** dataset. It supports controlled single-factor experiments across chunking strategies, embedding models, retrieval algorithms, and Top-K settings, paired with evidence retrieval metrics, answer accuracy metrics, independent LLM-as-judge faithfulness evaluation validated against human annotations, and an interactive analysis dashboard.
 
-> **Project Status:** **Phase 7B.5 Judge Refinement & Faculty Review Brief READY ([docs/faculty_review_brief.md](docs/faculty_review_brief.md), `faithfulness_judge_v3` offline candidate, `$0.00`).** **Phase 7B.4 (`c8d6a7b`): `D. INCONCLUSIVE` (`PROVENANCE_ANOMALY_FLAGGED`).** **Phase 10.2 (`6e9b329`), Phase 10/10.1 (`e160a68`), Phase 9 (`cfa698e`), Phase 8A (`c8e680a`), & Phase 7A/7A.1 COMPLETE.** Phase 7C awaits faculty/owner pathway decision (Option A, B, or C).
+> **Project Status:** **Phase 7C-C (Option C) Stage 1 Offline Preparation READY ([docs/phase7c_option_c_protocol.md](docs/phase7c_option_c_protocol.md), `288` contexts verified, `0` leaks, `0` live calls, `$0.00`; `faculty_approval_status: PENDING`).** **Phase 7B.5 (`94360e7`, `faithfulness_judge_v3` offline candidate).** **Phase 7B.4 (`c8d6a7b`): `D. INCONCLUSIVE` (`PROVENANCE_ANOMALY_FLAGGED`).** **Phase 10.2 (`6e9b329`), Phase 10/10.1 (`e160a68`), Phase 9 (`cfa698e`), Phase 8A (`c8e680a`), & Phase 7A/7A.1 COMPLETE.** Stage 2 live Gemini generation is blocked pending documented faculty approval, live quota re-verification, and explicit owner authorization.
 
 ## Research Modules
 

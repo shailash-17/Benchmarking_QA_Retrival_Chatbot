@@ -1,0 +1,10 @@
+{
+  "faculty_approval_status": "PENDING",
+  "selected_option": "Option_C",
+  "approved_by": "",
+  "approval_date": "",
+  "approval_evidence_reference": "",
+  "approved_research_scope": "Frozen retrieval benchmark (qasper_en_180_v1) + objective answer-quality evaluation over 96 pre-registered questions x 3 retrieval configs (C1_bm25_k8, C2_dense_minilm_k8, C3_hybrid_rrf_k8) using gemini-3.5-flash-lite and qa_grounded_v1. Automated faithfulness judging is disabled (faithfulness = NOT_EVALUATED).",
+  "recorded_by": "",
+  "_template_notice": "DO NOT pass this blank template to --faculty-approval-file. Only copy and populate it after genuine documented faculty approval is received."
+}

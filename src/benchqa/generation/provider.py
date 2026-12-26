@@ -335,6 +335,14 @@ class GenerationService:
                 )
 
             attempts_used += 1
+            ledger_id = self.store.reserve_api_attempt(
+                provider=self.config.provider,
+                model_id=self.config.model,
+                question_id=question_id,
+                attempt_number=attempt,
+                reserved_tokens=est_tokens,
+                error_summary="reserved_before_provider_invoke",
+            )
             t0 = time.perf_counter()
             try:
                 resp = self.provider.invoke(
@@ -347,11 +355,8 @@ class GenerationService:
 
                 structured, parse_err = parse_structured_answer(resp.text)
                 if parse_err is not None or structured is None:
-                    self.store.record_api_attempt(
-                        provider=self.config.provider,
-                        model_id=self.config.model,
-                        question_id=question_id,
-                        attempt_number=attempt,
+                    self.store.finalize_api_attempt(
+                        ledger_id=ledger_id,
                         status="invalid_response",
                         input_tokens=resp.usage.input_tokens,
                         output_tokens=resp.usage.output_tokens,
@@ -399,11 +404,8 @@ class GenerationService:
                 citation_val = validate_citations_and_abstention(
                     structured, packed.included_chunk_ids
                 )
-                self.store.record_api_attempt(
-                    provider=self.config.provider,
-                    model_id=self.config.model,
-                    question_id=question_id,
-                    attempt_number=attempt,
+                self.store.finalize_api_attempt(
+                    ledger_id=ledger_id,
                     status="success",
                     http_status=200,
                     input_tokens=resp.usage.input_tokens,
@@ -459,11 +461,8 @@ class GenerationService:
                 last_error_type = type(exc).__name__
                 last_error_msg = safe_msg
 
-                self.store.record_api_attempt(
-                    provider=self.config.provider,
-                    model_id=self.config.model,
-                    question_id=question_id,
-                    attempt_number=attempt,
+                self.store.finalize_api_attempt(
+                    ledger_id=ledger_id,
                     status="error",
                     http_status=http_code,
                     latency_ms=api_ms,
@@ -472,6 +471,7 @@ class GenerationService:
 
                 # Never retry permanent configuration/auth/not-found errors
                 if http_code in _NON_RETRYABLE_HTTP_CODES:
+                    last_error_type = f"FatalHTTP{http_code}"
                     break
 
                 is_retryable = http_code in _RETRYABLE_HTTP_CODES or http_code is None
